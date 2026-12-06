@@ -33,13 +33,14 @@ class PresetSpec:
     cpu_token_embd: bool
     spec_type: str | None
     spec_draft_n_max: int
+    enable_graphs: bool
     env: dict[str, str]
 
 
 PRESETS: dict[str, PresetSpec] = {
     "companion": PresetSpec(
         name="companion",
-        headline="Best all-around companion/coding: DSpark ~169 tok/s, 131k ctx, slot cartridges",
+        headline="Best all-around companion/coding: DSpark ~169 tok/s (short prompt), 135k ctx window, slot cartridges",
         bin_candidates=(
             "work/llama-makdok/build-hip/bin/llama-server.exe",
             "work/llama-makdok/build-hip/bin/llama-server",
@@ -61,15 +62,15 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=False,
         spec_type="draft-dspark",
         spec_draft_n_max=5,
+        enable_graphs=False,
         env={
             "INKLING2_FAR_Q8_HEADS": "2",
             "INKLING2_CACHE_TAIL": "2048",
-            "GGML_CUDA_DISABLE_GRAPHS": "1",
         },
     ),
     "swarm": PresetSpec(
         name="swarm",
-        headline="Multi-agent / swarm emulation: 8 parallel slots, ~362-376 tok/s aggregate, 128k pool",
+        headline="Multi-agent / swarm emulation: 8 parallel slots, ~362-376 tok/s aggregate, 131k ctx pool",
         bin_candidates=(
             "work/llama-makdok/build-hip/bin/llama-server.exe",
             "work/llama-makdok/build-hip/bin/llama-server",
@@ -91,10 +92,10 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=True,
         spec_type=None,
         spec_draft_n_max=0,
+        enable_graphs=True,
         env={
             "INKLING2_FAR_Q8_HEADS": "2",
             "INKLING2_CACHE_TAIL": "2048",
-            "GGML_CUDA_DISABLE_GRAPHS": "0",
         },
     ),
     "longctx": PresetSpec(
@@ -118,15 +119,15 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=True,
         spec_type=None,
         spec_draft_n_max=0,
+        enable_graphs=False,
         env={
             "INKLING2_FAR_Q8_HEADS": "2",
             "INKLING2_CACHE_TAIL": "2048",
-            "GGML_CUDA_DISABLE_GRAPHS": "1",
         },
     ),
     "companion-turbo": PresetSpec(
         name="companion-turbo",
-        headline="Peak speculative speed (~174 tok/s DSpark) at 64k ctx with extra desktop VRAM headroom",
+        headline="Peak speculative speed (~174 tok/s DSpark short prompt) in a 65k ctx window",
         bin_candidates=(
             "work/llama-makdok/build-hip/bin/llama-server.exe",
             "work/llama-makdok/build-hip/bin/llama-server",
@@ -148,10 +149,10 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=False,
         spec_type="draft-dspark",
         spec_draft_n_max=5,
+        enable_graphs=False,
         env={
             "INKLING2_FAR_Q8_HEADS": "2",
             "INKLING2_CACHE_TAIL": "2048",
-            "GGML_CUDA_DISABLE_GRAPHS": "1",
         },
     ),
     "fast-f16": PresetSpec(
@@ -178,15 +179,15 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=False,
         spec_type=None,
         spec_draft_n_max=0,
+        enable_graphs=False,
         env={
             "INKLING2_LAST_ROWS": "16",
             "INKLING2_CACHE_TAIL": "2048",
-            "GGML_CUDA_DISABLE_GRAPHS": "1",
         },
     ),
     "fidelity-hive": PresetSpec(
         name="fidelity-hive",
-        headline="Highest 4-bit KV fidelity (step0_mean_kl=0.2246, WHT-128 + GQA-3, 131k ctx)",
+        headline="Highest 4-bit KV fidelity (WHT-128 Rademacher + GQA-3, q4_0 KV, 135k ctx)",
         bin_candidates=(
             "work/llama-hive/build-hip/bin/llama-server.exe",
             "work/llama-hive/build-hip/bin/llama-server",
@@ -206,8 +207,14 @@ PRESETS: dict[str, PresetSpec] = {
         cpu_token_embd=False,
         spec_type=None,
         spec_draft_n_max=0,
+        enable_graphs=True,
         env={
-            "GGML_CUDA_DISABLE_GRAPHS": "0",
+            "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+            "INKLING_KV_TYPE_SWA": "f16",
+            "INKLING_LIVE_WHT_KV": "global",
+            "INKLING_LIVE_WHT_RADEMACHER": "1",
+            "INKLING_FATTN_VEC_GQA3": "1",
+            "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
         },
     ),
 }
@@ -330,6 +337,11 @@ def build_launch_spec(
 
     env = dict(base_env if base_env is not None else os.environ)
     env.update(spec.env)
+    # ggml-cuda/graph.cuh disables graphs whenever GGML_CUDA_DISABLE_GRAPHS exists (even if "0").
+    if spec.enable_graphs:
+        env.pop("GGML_CUDA_DISABLE_GRAPHS", None)
+    else:
+        env["GGML_CUDA_DISABLE_GRAPHS"] = "1"
 
     rocm_sdk_bin = rocm_bin if rocm_bin is not None else (repo_root / "work" / "rocm-sdk" / "bin")
     if not rocm_sdk_bin.is_absolute():
@@ -338,18 +350,28 @@ def build_launch_spec(
         cur_path = env.get("PATH", "")
         env["PATH"] = f"{rocm_sdk_bin}{os.pathsep}{cur_path}" if cur_path else str(rocm_sdk_bin)
 
+    verified_model = (repo_root / spec.model_candidates[0]) if spec.model_candidates else model_path
+    is_fallback_model = (model is None) and bool(spec.model_candidates) and (model_path != verified_model)
+
+    effective_preset_env = dict(spec.env)
+    if not spec.enable_graphs:
+        effective_preset_env["GGML_CUDA_DISABLE_GRAPHS"] = "1"
+
     info = {
         "preset": spec.name,
         "headline": spec.headline,
         "server_exe": server_exe,
         "model_path": model_path,
+        "verified_model": verified_model,
+        "is_fallback_model": is_fallback_model,
         "draft_path": draft_path,
         "slot_dir": resolved_slot_dir,
         "rocm_sdk_bin": rocm_sdk_bin if rocm_sdk_bin.exists() else None,
         "ctx_size": eff_ctx,
         "n_parallel": eff_slots,
         "kv_type": f"{spec.kv_type_k}/{spec.kv_type_v}",
-        "preset_env": dict(spec.env),
+        "enable_graphs": spec.enable_graphs,
+        "preset_env": effective_preset_env,
     }
     return cmd, env, info
 
@@ -405,6 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rocm-bin", type=Path, default=None, help="Override ROCm SDK bin/ directory.")
     ap.add_argument("--no-webui", action="store_true", help="Disable the built-in Llama Chat WebUI.")
     ap.add_argument(
+        "--allow-fallback",
+        action="store_true",
+        help="Allow falling back to an un-requantized model when the verified preset artifact is missing.",
+    )
+    ap.add_argument(
         "--extra-arg",
         action="append",
         default=[],
@@ -452,10 +479,21 @@ def main(argv: list[str] | None = None) -> int:
         print("See docs/getting-started.md for build and model download steps.", file=sys.stderr)
         return 1
 
+    if info["is_fallback_model"]:
+        warn = (
+            f"Verified model missing ({info['verified_model']}); "
+            f"resolved fallback model {info['model_path']} has a different VRAM envelope."
+        )
+        if not args.dry_run and not args.allow_fallback:
+            print(f"Error: {warn}", file=sys.stderr)
+            print("Create the verified GGUF first or pass --allow-fallback (and consider lowering --ctx).", file=sys.stderr)
+            return 1
+        print(f"WARNING: {warn}", file=sys.stderr)
+
     print("=" * 72)
     print(f"Inkling-2-Mini Launcher  | preset: {info['preset']}")
     print(f"Summary                  | {info['headline']}")
-    print(f"Model                    | {info['model_path']}")
+    print(f"Model                    | {info['model_path']}" + (" (FALLBACK)" if info["is_fallback_model"] else ""))
     if info["draft_path"] is not None:
         print(f"Draft model              | {info['draft_path']}")
     print(f"Context / Slots / KV     | ctx={info['ctx_size']} | slots={info['n_parallel']} | kv={info['kv_type']}")
@@ -463,6 +501,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_webui:
         print(f"WebUI (Llama Chat)       | http://{args.host}:{args.port}/")
     print(f"Cartridge slot dir       | {info['slot_dir']}")
+    print(f"hipGraph enabled         | {info['enable_graphs']} (GGML_CUDA_DISABLE_GRAPHS {'unset' if info['enable_graphs'] else '= 1'})")
     print(f"Preset env vars          | {info['preset_env']}")
     if info["rocm_sdk_bin"] is not None:
         print(f"ROCm SDK PATH prepended  | {info['rocm_sdk_bin']}")

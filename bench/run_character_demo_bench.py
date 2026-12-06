@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from bench.prompts import SYSTEM_DEFAULT, format_inkling_prompt
+from bench.provenance import collect_provenance
 from bench.run_baseline import _collect_hardware_info, _http_json, _wait_server_ready
 from bench.vram_monitor import ResourceMonitor
 from scripts.serve_inkling import build_launch_spec
@@ -100,6 +102,50 @@ def _stop_proc(proc: subprocess.Popen[str] | None, monitor: ResourceMonitor) -> 
             proc.wait(timeout=5)
 
 
+def _http_stream_completion(
+    url: str,
+    payload: dict[str, Any],
+    *,
+    extra_wait_ms: float = 0.0,
+    timeout: float = 900.0,
+) -> dict[str, Any]:
+    """Stream SSE completion from llama-server and record true monotonic client TTFT and total time."""
+    req_payload = {**payload, "stream": True}
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(req_payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    t_start = time.perf_counter()
+    first_token_ms: float | None = None
+    chunks: list[str] = []
+    last_obj: dict[str, Any] = {}
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        for raw_line in resp:
+            line = raw_line.decode("utf-8", errors="replace").strip()
+            if not line.startswith("data:"):
+                continue
+            body = line[5:].strip()
+            if body == "[DONE]":
+                break
+            obj = json.loads(body)
+            last_obj = obj
+            delta = obj.get("content") or ""
+            if delta:
+                if first_token_ms is None:
+                    first_token_ms = (time.perf_counter() - t_start) * 1000.0
+                chunks.append(delta)
+    client_completion_ms = (time.perf_counter() - t_start) * 1000.0
+    if first_token_ms is None:
+        first_token_ms = client_completion_ms
+
+    out = dict(last_obj)
+    out["content"] = "".join(chunks)
+    out["_client_ttft_ms"] = round(extra_wait_ms + first_token_ms, 2)
+    out["_client_total_ms"] = round(extra_wait_ms + client_completion_ms, 2)
+    return out
+
+
 def _extract_completion_metrics(resp: dict[str, Any], extra_wait_ms: float = 0.0) -> dict[str, Any]:
     timings = resp.get("timings") or {}
     prompt_ms = float(timings.get("prompt_ms") or 0.0)
@@ -119,6 +165,8 @@ def _extract_completion_metrics(resp: dict[str, Any], extra_wait_ms: float = 0.0
         "predicted_ms": round(predicted_ms, 2),
         "decode_tok_s": round(float(timings.get("predicted_per_second") or 0.0), 2),
         "total_wall_ms": round(total_ms, 2),
+        "client_ttft_ms": resp.get("_client_ttft_ms"),
+        "client_total_ms": resp.get("_client_total_ms"),
         "recall_tavern": "copper astrolabe" in low,
         "recall_oath": "third tide" in low and "harbor beacon" in low,
         "preview": text[:280],
@@ -168,7 +216,8 @@ def _launch_vanilla(
 
 
 def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
-    _, prompt_q1, prompt_q2 = build_character_prompts(approx_tokens=approx_tokens)
+    prefix, _, prompt_q = build_character_prompts(approx_tokens=approx_tokens)
+    bake_prompt = f"{prefix}Confirm with OK.<|end_message|><|message_assistant|>"
 
     makdok_bench = _REPO_ROOT / "work" / "llama-makdok" / "build-hip" / "bin" / "llama-bench.exe"
     rocm_sdk_env = os.environ.copy()
@@ -186,43 +235,52 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
     slot_dir.mkdir(parents=True, exist_ok=True)
 
     arms: dict[str, Any] = {}
+    kitted_info: dict[str, Any] = {}
     with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
         try:
-            # 1. Vanilla Vulkan (no cartridge)
-            print("[demo-bench] 1/4 Vanilla Vulkan (no cartridge)...", flush=True)
+            # 1. Vanilla Vulkan (no cartridge, streamed exact same prompt_q)
+            print("[demo-bench] 1/4 Vanilla Vulkan (no cartridge, streamed)...", flush=True)
             proc: subprocess.Popen[str] | None = None
             try:
                 proc = _launch_vanilla(vanilla_vulkan, vanilla_model, 18110, 20480, monitor, "demo_vulkan.log")
                 _wait_server_ready("http://127.0.0.1:18110", proc)
-                resp = _http_json(
+                resp = _http_stream_completion(
                     "http://127.0.0.1:18110/completion",
-                    {"prompt": prompt_q1, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": False},
+                    {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": False},
                     timeout=900.0,
                 )
                 arms["vanilla_vulkan"] = _extract_completion_metrics(resp)
-                print(f"  -> wait={arms['vanilla_vulkan']['wait_to_first_token_ms']} ms, total={arms['vanilla_vulkan']['total_wall_ms']} ms", flush=True)
+                print(
+                    f"  -> client_ttft={arms['vanilla_vulkan']['client_ttft_ms']} ms, "
+                    f"client_total={arms['vanilla_vulkan']['client_total_ms']} ms",
+                    flush=True,
+                )
             finally:
                 _stop_proc(proc, monitor)
 
-            # 2. Vanilla ROCm (no cartridge)
-            print("[demo-bench] 2/4 Vanilla ROCm (no cartridge)...", flush=True)
+            # 2. Vanilla ROCm (no cartridge, streamed exact same prompt_q)
+            print("[demo-bench] 2/4 Vanilla ROCm (no cartridge, streamed)...", flush=True)
             proc = None
             try:
                 proc = _launch_vanilla(vanilla_rocm, vanilla_model, 18111, 20480, monitor, "demo_rocm.log")
                 _wait_server_ready("http://127.0.0.1:18111", proc)
-                resp = _http_json(
+                resp = _http_stream_completion(
                     "http://127.0.0.1:18111/completion",
-                    {"prompt": prompt_q1, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": False},
+                    {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": False},
                     timeout=600.0,
                 )
                 arms["vanilla_rocm"] = _extract_completion_metrics(resp)
-                print(f"  -> wait={arms['vanilla_rocm']['wait_to_first_token_ms']} ms, total={arms['vanilla_rocm']['total_wall_ms']} ms", flush=True)
+                print(
+                    f"  -> client_ttft={arms['vanilla_rocm']['client_ttft_ms']} ms, "
+                    f"client_total={arms['vanilla_rocm']['client_total_ms']} ms",
+                    flush=True,
+                )
             finally:
                 _stop_proc(proc, monitor)
 
-            # 3. Kitted-out companion: Cold + Warm RAM cartridge + Cold NVMe .bin cartridge
-            print("[demo-bench] 3/4 Kitted-Out companion (Cold + Warm RAM cartridge)...", flush=True)
-            cmd_a, env_a, _ = build_launch_spec(
+            # 3. Kitted-out companion: Cold (same prompt_q) + Bake prefix + Warm RAM cartridge (same prompt_q)
+            print("[demo-bench] 3/4 Kitted-Out companion (Cold + Warm RAM cartridge, streamed)...", flush=True)
+            cmd_a, env_a, kitted_info = build_launch_spec(
                 "companion",
                 port=18112,
                 slot_dir=slot_dir,
@@ -235,15 +293,20 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
                 monitor.add_pid(proc_a.pid)
                 _wait_server_ready("http://127.0.0.1:18112", proc_a)
 
-                # 3a Cold
-                cold_resp = _http_json(
+                # 3a Cold (cache_prompt=False so it does not pre-warm the follow-up; identical prompt_q)
+                cold_resp = _http_stream_completion(
                     "http://127.0.0.1:18112/completion",
-                    {"prompt": prompt_q1, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
+                    {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": False, "id_slot": 0},
                     timeout=600.0,
                 )
                 arms["kitted_cold"] = _extract_completion_metrics(cold_resp)
 
-                # Save cartridge .bin
+                # Bake shared character prefix onto slot 0, save .bin, then evict slot 0 to --cache-ram
+                _http_json(
+                    "http://127.0.0.1:18112/completion",
+                    {"prompt": bake_prompt, "n_predict": 1, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
+                    timeout=600.0,
+                )
                 t0 = time.perf_counter()
                 save_resp = _http_json(
                     "http://127.0.0.1:18112/slots/0?action=save",
@@ -272,22 +335,22 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
                     timeout=120.0,
                 )
 
-                # 3b Warm RAM restore + follow-up Q2
-                ram_resp = _http_json(
+                # 3b Warm RAM restore + identical prompt_q
+                ram_resp = _http_stream_completion(
                     "http://127.0.0.1:18112/completion",
-                    {"prompt": prompt_q2, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
+                    {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
                     timeout=300.0,
                 )
                 arms["kitted_ram_cartridge"] = _extract_completion_metrics(ram_resp)
                 print(
-                    f"  -> cold={arms['kitted_cold']['total_wall_ms']} ms | RAM={arms['kitted_ram_cartridge']['total_wall_ms']} ms "
-                    f"(wait={arms['kitted_ram_cartridge']['wait_to_first_token_ms']} ms, cached={arms['kitted_ram_cartridge']['tokens_cached']})",
+                    f"  -> cold_ttft={arms['kitted_cold']['client_ttft_ms']} ms | "
+                    f"RAM_ttft={arms['kitted_ram_cartridge']['client_ttft_ms']} ms (cached={arms['kitted_ram_cartridge']['tokens_cached']})",
                     flush=True,
                 )
             finally:
                 _stop_proc(proc_a, monitor)
 
-            # 4. Fresh Server B (empty RAM) -> restore kaelen.bin from NVMe -> Q1
+            # 4. Fresh Server B (empty RAM) -> restore kaelen.bin from NVMe -> identical prompt_q
             print("[demo-bench] 4/4 Kitted-Out fresh server + NVMe .bin cartridge restore...", flush=True)
             cmd_b, env_b, _ = build_launch_spec(
                 "companion",
@@ -309,15 +372,16 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
                     timeout=300.0,
                 )
                 restore_ms = float((res_resp.get("timings") or {}).get("restore_ms") or (time.perf_counter() - t_res) * 1000.0)
-                disk_resp = _http_json(
+                disk_resp = _http_stream_completion(
                     "http://127.0.0.1:18113/completion",
-                    {"prompt": prompt_q2, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
+                    {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
+                    extra_wait_ms=restore_ms,
                     timeout=300.0,
                 )
                 arms["kitted_nvme_cartridge"] = _extract_completion_metrics(disk_resp, extra_wait_ms=restore_ms)
                 print(
-                    f"  -> NVMe total={arms['kitted_nvme_cartridge']['total_wall_ms']} ms "
-                    f"(restore={restore_ms:.1f} ms + prompt={arms['kitted_nvme_cartridge']['prompt_ms']} ms)",
+                    f"  -> NVMe client_ttft={arms['kitted_nvme_cartridge']['client_ttft_ms']} ms, "
+                    f"client_total={arms['kitted_nvme_cartridge']['client_total_ms']} ms",
                     flush=True,
                 )
             finally:
@@ -327,12 +391,23 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
 
     payload = {
         "meta": {
-            "kind": "vanilla_vs_kitted_character_demo",
+            "kind": "vanilla_vs_kitted_character_demo_v2",
+            "matched_prompt_across_all_arms": True,
+            "streaming_client_ttft": True,
+            "os_page_cache_note": "Fresh Server B clears server RAM cache; OS file cache may still hold recently written .bin pages",
             "gpu": hw.get("gpu", "AMD Radeon RX 7900 XTX"),
+            "driver": hw.get("driver"),
             "approx_prompt_tokens": approx_tokens,
             "n_predict": 192,
             "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         },
+        "provenance": collect_provenance(
+            exe_path=Path(kitted_info["server_exe"]),
+            model_path=Path(kitted_info["model_path"]),
+            draft_path=Path(kitted_info["draft_path"]) if kitted_info.get("draft_path") else None,
+            command=cmd_a,
+            env=env_a,
+        ) if kitted_info else None,
         "arms": arms,
         "tier3_resources": monitor.summary(),
     }

@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import json
+import math
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
 from bench.metrics import (
     check_needle_answer,
     compute_dup8,
     compute_topk_kl,
+    evaluate_gates,
     validate_result_schema,
 )
 from bench.prompts import PARITY_PROMPTS, build_needle_prompt, format_inkling_prompt
 from bench.run_baseline import _parse_needle_suite
 from bench.run_erisinky import parse_bench_output, parse_check_tokens, parse_run_output, parse_selftest
+from bench.vram_monitor import ResourceMonitor, run_monitored_subprocess
 
 
 class TestPromptsAndMetrics(unittest.TestCase):
@@ -83,6 +90,72 @@ class TestPromptsAndMetrics(unittest.TestCase):
         self.assertGreater(shifted["mean_kl"], 0.1)
         self.assertGreater(shifted["step0_mean_kl"], 0.1)
         self.assertAlmostEqual(shifted["step0_mean_kl"], shifted["step0_max_kl"], places=9)
+
+    def test_ben01_empty_string_token_id_collision_and_archived_refs(self) -> None:
+        def make_sample(chosen: int, p: float) -> list[dict]:
+            return [
+                {
+                    "id": "probe",
+                    "steps": [
+                        {
+                            "token": "",
+                            "id": chosen,
+                            "top_logprobs": [
+                                {"token": "", "id": 200010, "logprob": math.log(p)},
+                                {"token": "", "id": 200008, "logprob": math.log(1.0 - p)},
+                            ],
+                        }
+                    ],
+                }
+            ]
+
+        res = compute_topk_kl(make_sample(200010, 0.9), make_sample(200008, 0.1))
+        self.assertEqual(res["token_key_mode"], "id")
+        self.assertEqual(res["greedy_matches"], 0)
+        self.assertGreater(res["step0_mean_kl"], 1.7)
+
+        root = Path(__file__).resolve().parent.parent
+        ref_v = json.loads((root / "results" / "ref_vanilla_rocm_fp16kv.json").read_text(encoding="utf-8"))["prompts"]
+        ref_m = json.loads((root / "results" / "ref_makdok_fp16kv.json").read_text(encoding="utf-8"))["prompts"]
+        arch = compute_topk_kl(ref_v, ref_m)
+        self.assertEqual(arch["greedy_matches"], 55)
+        self.assertAlmostEqual(arch["step0_mean_kl"], 1.061109, places=4)
+
+    def test_ben02_evaluate_gates_explicit_status(self) -> None:
+        clean = {
+            "tier1_parity": {
+                "t1a_prompts": {"prompt_count": 10, "vs_reference": {"reference_file": "ref.json", "step0_mean_kl": 0.25}},
+                "t1b_needle": {"8k": {"passed": 3, "total": 3}},
+                "t1c_long_prose": {"exact_dup8": 0, "near_dup8": 0},
+            },
+            "tier3_resources": {"telemetry_available": True, "samples": 12, "delta_shared_gpu_mem_mib": 120.0},
+        }
+        self.assertEqual(evaluate_gates(clean)["overall"], "PASS")
+
+        no_tel = json.loads(json.dumps(clean))
+        no_tel["tier3_resources"] = {"telemetry_available": False, "samples": 0, "delta_shared_gpu_mem_mib": None}
+        self.assertEqual(evaluate_gates(no_tel)["overall"], "INCOMPLETE")
+
+        self_ref = json.loads(json.dumps(clean))
+        self_ref["tier1_parity"]["t1a_prompts"]["vs_reference"]["reference_file"] = "self"
+        self.assertEqual(evaluate_gates(self_ref)["overall"], "INCOMPLETE")
+
+        looped = json.loads(json.dumps(clean))
+        looped["tier1_parity"]["t1c_long_prose"]["near_dup8"] = 5
+        self.assertEqual(evaluate_gates(looped)["overall"], "FAIL")
+
+    def test_imp07_timeout_reaps_child_and_missing_monitor_is_incomplete(self) -> None:
+        mon = ResourceMonitor()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_monitored_subprocess(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                env=None,
+                monitor=mon,
+                timeout=0.3,
+            )
+        summary = mon.summary()
+        self.assertFalse(summary["telemetry_available"])
+        self.assertIsNone(summary["delta_shared_gpu_mem_mib"])
 
     def test_validate_result_schema(self) -> None:
         valid = {

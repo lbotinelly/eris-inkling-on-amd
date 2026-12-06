@@ -26,6 +26,7 @@ from bench.metrics import (
     check_needle_answer,
     compute_dup8,
     compute_topk_kl,
+    evaluate_gates,
     validate_result_schema,
 )
 from bench.prompts import (
@@ -34,7 +35,8 @@ from bench.prompts import (
     build_needle_prompt,
     format_inkling_prompt,
 )
-from bench.vram_monitor import ResourceMonitor
+from bench.provenance import collect_provenance, file_sha256_cached
+from bench.vram_monitor import ResourceMonitor, run_monitored_subprocess
 
 
 DEFAULT_ROCM_SDK_PATHS = [
@@ -78,8 +80,10 @@ def _collect_hardware_info(bench_exe: Path, env: dict[str, str]) -> dict[str, An
     if m:
         total_vram_mib = float(m.group(1))
 
+    ver_full = (ver_proc.stdout + "\n" + ver_proc.stderr).strip() if ver_proc.returncode == 0 else "unknown"
     hw["python"] = platform.python_version()
-    hw["llama_version"] = (ver_proc.stdout + "\n" + ver_proc.stderr).strip().splitlines()[-1] if ver_proc.returncode == 0 else "unknown"
+    hw["llama_version"] = ver_full.splitlines()[-1] if ver_full else "unknown"
+    hw["llama_version_full"] = ver_full
     hw["devices_output"] = devices_text
     hw["total_vram_mib"] = total_vram_mib
     return hw
@@ -180,15 +184,10 @@ def _run_llama_bench(
             )
     for base_cmd in cmds:
         cmd = base_cmd + list(bench_extra_args)
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
-        monitor.add_pid(proc.pid)
-        try:
-            stdout, stderr = proc.communicate(timeout=1800)
-        finally:
-            monitor.remove_pid(proc.pid)
+        proc = run_monitored_subprocess(cmd, env=env, monitor=monitor, timeout=1800)
         if proc.returncode != 0:
-            raise RuntimeError(f"llama-bench failed ({proc.returncode}): {stderr[-1000:]}")
-        parsed = json.loads(stdout)
+            raise RuntimeError(f"llama-bench failed ({proc.returncode}): {proc.stderr[-1000:]}")
+        parsed = json.loads(proc.stdout)
         for item in parsed:
             rows.append(
                 {
@@ -242,12 +241,8 @@ def _run_batched_bench(
         "--output-format",
         "jsonl",
     ] + list(bench_extra_args)
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
-    monitor.add_pid(proc.pid)
-    try:
-        stdout, stderr = proc.communicate(timeout=900)
-    finally:
-        monitor.remove_pid(proc.pid)
+    proc = run_monitored_subprocess(cmd, env=env, monitor=monitor, timeout=900)
+    stdout, stderr = proc.stdout, proc.stderr
 
     results: list[dict[str, Any]] = []
     for line in stdout.splitlines():
@@ -352,6 +347,7 @@ def _run_server_tier1(
     save_ref_path: Path | None,
     ref_path: Path | None,
     run_id: str,
+    trace_out_path: Path | None = None,
 ) -> dict[str, Any]:
     base_url = f"http://127.0.0.1:{port}"
     log_path = _REPO_ROOT / "work" / f"llama-server-{port}.log"
@@ -436,21 +432,36 @@ def _run_server_tier1(
             save_ref_path.parent.mkdir(parents=True, exist_ok=True)
             save_ref_path.write_text(json.dumps({"prompts": t1a_records}, indent=2), encoding="utf-8")
 
+        trace_name: str | None = None
+        if trace_out_path is not None:
+            trace_out_path.parent.mkdir(parents=True, exist_ok=True)
+            trace_out_path.write_text(json.dumps({"prompts": t1a_records}, indent=2), encoding="utf-8")
+            trace_name = trace_out_path.name
+
         parity_summary: dict[str, Any] = {
             "prompt_count": len(t1a_records),
             "steps_per_prompt": 32,
             "has_logprobs": all(len(r["steps"]) > 0 and len(r["steps"][0].get("top_logprobs", [])) > 0 for r in t1a_records),
+            "trace_file": trace_name,
         }
-        if ref_path is not None and ref_path.exists():
+        if ref_path is not None:
+            if not ref_path.exists():
+                raise FileNotFoundError(f"Requested reference parity file does not exist: {ref_path}")
             ref_data = json.loads(ref_path.read_text(encoding="utf-8"))
             parity_summary["vs_reference"] = {
                 "reference_file": str(ref_path.name),
+                "reference_sha256": file_sha256_cached(ref_path),
                 **compute_topk_kl(ref_data["prompts"], t1a_records),
             }
-        else:
+        elif save_ref_path is not None:
             parity_summary["vs_reference"] = {
                 "reference_file": "self",
                 **compute_topk_kl(t1a_records, t1a_records),
+            }
+        else:
+            parity_summary["vs_reference"] = {
+                "reference_file": None,
+                "status": "NO_REFERENCE",
             }
 
         # T1b & T2c: Multi-depth needle recall across configured suite
@@ -628,6 +639,9 @@ def main() -> int:
         extra_paths = DEFAULT_ROCM_SDK_PATHS
     env = _build_env(extra_paths)
 
+    if args.reference_parity is not None and not args.reference_parity.exists():
+        raise FileNotFoundError(f"--reference-parity file does not exist: {args.reference_parity}")
+
     bench_exe = args.bin_dir / "llama-bench.exe"
     batched_exe = args.bin_dir / "llama-batched-bench.exe"
     server_exe = args.bin_dir / "llama-server.exe"
@@ -635,6 +649,8 @@ def main() -> int:
     hw = _collect_hardware_info(bench_exe, env)
     if "(none)" in hw["devices_output"]:
         raise RuntimeError(f"No GPU devices detected for backend={args.backend}: {hw['devices_output']}")
+
+    trace_out = args.out.with_suffix(".t1a_trace.json")
 
     with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
         if args.skip_llama_bench:
@@ -664,16 +680,19 @@ def main() -> int:
             save_ref_path=args.save_reference,
             ref_path=args.reference_parity,
             run_id=args.run_id,
+            trace_out_path=trace_out,
         )
 
     res_summary = monitor.summary()
+    model_full_sha = file_sha256_cached(args.model)
     payload: dict[str, Any] = {
         "meta": {
             "run_id": args.run_id,
             "backend": args.backend,
             "model_name": args.model.name,
             "model_size_bytes": args.model.stat().st_size,
-            "model_sha256_head": _file_sha256_prefix(args.model),
+            "model_sha256_head": (model_full_sha or _file_sha256_prefix(args.model))[:16],
+            "model_sha256": model_full_sha,
             "ctx_size": args.ctx_size,
             "kv_type": kv_label,
             "flash_attn": "on",
@@ -682,6 +701,13 @@ def main() -> int:
             "spec_draft_n_max": args.spec_draft_n_max if args.spec_type else None,
             "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         },
+        "provenance": collect_provenance(
+            exe_path=server_exe,
+            model_path=args.model,
+            draft_path=args.spec_draft_model,
+            command=sys.argv,
+            env=env,
+        ),
         "hardware": hw,
         "tier1_parity": {
             "t1a_prompts": t1["t1a_prompts"],
@@ -696,6 +722,7 @@ def main() -> int:
         },
         "tier3_resources": res_summary,
     }
+    payload["gate_evaluation"] = evaluate_gates(payload)
 
     errors = validate_result_schema(payload)
     if errors:

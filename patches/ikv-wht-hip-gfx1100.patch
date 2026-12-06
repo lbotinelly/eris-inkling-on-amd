@@ -1,5 +1,6 @@
 diff --git a/src/ikv_wht/wht_kernels.cu b/src/ikv_wht/wht_kernels_hip.cpp
-index de4a9ec..c633b33 100644
+copy from src/ikv_wht/wht_kernels.cu
+copy to src/ikv_wht/wht_kernels_hip.cpp
 --- a/src/ikv_wht/wht_kernels.cu
 +++ b/src/ikv_wht/wht_kernels_hip.cpp
 @@ -1,16 +1,11 @@

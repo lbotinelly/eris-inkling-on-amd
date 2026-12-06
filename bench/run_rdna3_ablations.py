@@ -1,13 +1,16 @@
 """Measure AMD RDNA3 (gfx1100) Windows WDDM runtime tunables A/B:
-1. hipGraph ON (GGML_CUDA_DISABLE_GRAPHS=0) vs Pipelined (GGML_CUDA_DISABLE_GRAPHS=1)
-   across Makdok (h6-lbf16) and construct-llama-hive HIP (IQ4_NL-requant).
-2. Makdok INKLING2_LAST_ROWS=16 vs 0 prefill speedup + greedy output check.
+1. True hipGraph ON (GGML_CUDA_DISABLE_GRAPHS unset) vs Pipelined (GGML_CUDA_DISABLE_GRAPHS=1)
+   across Makdok (h6-lbf16-UD-Q4_K_M) and construct-llama-hive HIP (IQ4_NL-requant).
+   NOTE: ggml-cuda/graph.cuh checks getenv("GGML_CUDA_DISABLE_GRAPHS") != nullptr, so
+   setting "0" still disables graphs (fixed in v2; see IMP-01).
+2. Makdok INKLING2_LAST_ROWS=16 vs 0 prefill speedup check.
 
-Saves structured metrics to results/ablation_rdna3_tunables_win.json.
+Saves structured metrics to results/ablation_rdna3_tunables_v2_win.json.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -16,13 +19,18 @@ import time
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from bench.provenance import collect_provenance
+
 ROCM_BIN = ROOT / "work" / "rocm-sdk" / "bin"
 
 
-def _hip_env(**extra: str) -> dict[str, str]:
+def _hip_env(**extra: str | None) -> dict[str, str]:
     env = os.environ.copy()
+    env.pop("GGML_CUDA_DISABLE_GRAPHS", None)
     env["PATH"] = f"{ROCM_BIN};{env.get('PATH', '')}"
     for k, v in extra.items():
         if v is None:
@@ -85,16 +93,20 @@ def _pct(new: float | None, old: float | None) -> float | None:
     return round(((new - old) / old) * 100.0, 2)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Measure true hipGraph ON (unset) vs OFF (=1) and LAST_ROWS on gfx1100.")
+    ap.add_argument("--out", type=Path, default=ROOT / "results" / "ablation_rdna3_tunables_v2_win.json")
+    args = ap.parse_args(argv)
+
     makdok_bin = ROOT / "work" / "llama-makdok" / "build-hip" / "bin"
     hive_bin = ROOT / "work" / "llama-hive" / "build-hip" / "bin"
     makdok_model = ROOT / "models" / "Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf"
     hive_model = ROOT / "models" / "Inkling-2-Mini-IQ4_NL-requant.gguf"
 
     t0 = time.perf_counter()
-    print("=== 1. hipGraph ON vs OFF on Makdok (h6-lbf16, q8_0/q4_0) ===", flush=True)
+    print("=== 1. True hipGraph ON (unset) vs OFF (=1) on Makdok (h6-lbf16, q8_0/q4_0) ===", flush=True)
     makdok_graph: dict[str, Any] = {}
-    for label, val in [("graph_on", "0"), ("graph_off", "1")]:
+    for label, val in [("graph_on", None), ("graph_off", "1")]:
         env = _hip_env(GGML_CUDA_DISABLE_GRAPHS=val)
         r0 = _run_bench(
             [
@@ -129,10 +141,18 @@ def main() -> int:
         makdok_graph[label] = {"bench": bench_map, "batched": batch_map}
         print(f"  Makdok {label}: {bench_map} | {batch_map}", flush=True)
 
-    print("=== 2. hipGraph ON vs OFF on Hive HIP (IQ4_NL-requant, WHT-128 q4_0, GQA-3) ===", flush=True)
+    print("=== 2. True hipGraph ON (unset) vs OFF (=1) on Hive HIP (IQ4_NL-requant, WHT-128 q4_0, GQA-3) ===", flush=True)
     hive_graph: dict[str, Any] = {}
-    for label, val in [("graph_on", "0"), ("graph_off", "1")]:
-        env = _hip_env(GGML_CUDA_DISABLE_GRAPHS=val, LLAMA_INKLING_KV_WHT="1")
+    for label, val in [("graph_on", None), ("graph_off", "1")]:
+        env = _hip_env(
+            GGML_CUDA_DISABLE_GRAPHS=val,
+            GGML_CUDA_INKLING_EXACT_ATTNRES="1",
+            INKLING_KV_TYPE_SWA="f16",
+            INKLING_LIVE_WHT_KV="global",
+            INKLING_LIVE_WHT_RADEMACHER="1",
+            INKLING_FATTN_VEC_GQA3="1",
+            INKLING_FATTN_VEC_GQA3_MAX_B="1",
+        )
         r_tg = _run_bench(
             [
                 str(hive_bin / "llama-bench.exe"),
@@ -158,7 +178,7 @@ def main() -> int:
     print("=== 3. Makdok INKLING2_LAST_ROWS=16 vs 0 prefill speedup ===", flush=True)
     last_rows_ab: dict[str, Any] = {}
     for label, val in [("last_rows_0", "0"), ("last_rows_16", "16")]:
-        env = _hip_env(GGML_CUDA_DISABLE_GRAPHS="0", INKLING2_LAST_ROWS=val)
+        env = _hip_env(GGML_CUDA_DISABLE_GRAPHS="1", INKLING2_LAST_ROWS=val)
         r_pp = _run_bench(
             [
                 str(makdok_bin / "llama-bench.exe"),
@@ -202,16 +222,32 @@ def main() -> int:
             k: _pct(last_rows_ab["last_rows_16"].get(k), last_rows_ab["last_rows_0"].get(k))
             for k in last_rows_ab["last_rows_0"]
         },
-        "recommended_makdok_disable_graphs": "0" if makdok_winner == "graph_on" else "1",
-        "recommended_hive_disable_graphs": "0" if hive_winner == "graph_on" else "1",
+        "recommended_makdok_graphs_enabled": makdok_winner == "graph_on",
+        "recommended_hive_graphs_enabled": hive_winner == "graph_on",
     }
 
     payload = {
         "meta": {
-            "kind": "rdna3_tunables_ablation",
+            "kind": "rdna3_tunables_ablation_v2",
+            "graph_toggle_fix": "GGML_CUDA_DISABLE_GRAPHS is unset for graph_on and =1 for graph_off (getenv!=nullptr check)",
             "gpu": "AMD Radeon RX 7900 XTX (gfx1100)",
             "os": "Windows 11 WDDM",
             "elapsed_s": round(time.perf_counter() - t0, 2),
+        },
+        "provenance": {
+            "makdok": collect_provenance(exe_path=makdok_bin / "llama-bench.exe", model_path=makdok_model, env=_hip_env()),
+            "hive": collect_provenance(
+                exe_path=hive_bin / "llama-bench.exe",
+                model_path=hive_model,
+                env=_hip_env(
+                    GGML_CUDA_INKLING_EXACT_ATTNRES="1",
+                    INKLING_KV_TYPE_SWA="f16",
+                    INKLING_LIVE_WHT_KV="global",
+                    INKLING_LIVE_WHT_RADEMACHER="1",
+                    INKLING_FATTN_VEC_GQA3="1",
+                    INKLING_FATTN_VEC_GQA3_MAX_B="1",
+                ),
+            ),
         },
         "hip_graph_makdok": makdok_graph,
         "hip_graph_hive": hive_graph,
@@ -219,7 +255,8 @@ def main() -> int:
         "deltas": deltas,
     }
 
-    out_path = ROOT / "results" / "ablation_rdna3_tunables_win.json"
+    out_path = args.out if args.out.is_absolute() else (ROOT / args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"Saved {out_path} in {payload['meta']['elapsed_s']}s", flush=True)
     return 0

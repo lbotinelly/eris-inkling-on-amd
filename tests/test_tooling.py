@@ -22,9 +22,14 @@ class TestServeInklingAndCartridge(unittest.TestCase):
         self.assertEqual(env["GGML_CUDA_DISABLE_GRAPHS"], "1")
         self.assertEqual(info["n_parallel"], 1)
 
-        cmd_sw, env_sw, _ = serve_inkling.build_launch_spec("swarm", slots=4, base_env={"PATH": "orig"})
+        # IMP-01: graphs enabled must REMOVE GGML_CUDA_DISABLE_GRAPHS even if inherited from parent shell.
+        cmd_sw, env_sw, _ = serve_inkling.build_launch_spec(
+            "swarm",
+            slots=4,
+            base_env={"PATH": "orig", "GGML_CUDA_DISABLE_GRAPHS": "1"},
+        )
         self.assertEqual(cmd_sw[cmd_sw.index("-np") + 1], "4")
-        self.assertEqual(env_sw["GGML_CUDA_DISABLE_GRAPHS"], "0")
+        self.assertNotIn("GGML_CUDA_DISABLE_GRAPHS", env_sw)
         self.assertIn("token_embd.weight=CPU", cmd_sw)
 
         cmd_lc, env_lc, _ = serve_inkling.build_launch_spec("longctx", base_env={"PATH": "orig"})
@@ -38,10 +43,37 @@ class TestServeInklingAndCartridge(unittest.TestCase):
         self.assertEqual(cmd_f16[cmd_f16.index("-ctk") + 1], "f16")
         self.assertIn("--no-webui", cmd_f16)
 
+        # IMP-02: clean-shell fidelity-hive must set WHT + Rademacher + GQA-3 variables explicitly.
         cmd_hv, env_hv, info_hv = serve_inkling.build_launch_spec("fidelity-hive", base_env={"PATH": "orig"})
         self.assertIn("llama-hive", str(info_hv["server_exe"]))
         self.assertEqual(cmd_hv[cmd_hv.index("-ctk") + 1], "q4_0")
-        self.assertEqual(env_hv["GGML_CUDA_DISABLE_GRAPHS"], "0")
+        self.assertNotIn("GGML_CUDA_DISABLE_GRAPHS", env_hv)
+        self.assertEqual(env_hv["INKLING_LIVE_WHT_KV"], "global")
+        self.assertEqual(env_hv["INKLING_LIVE_WHT_RADEMACHER"], "1")
+        self.assertEqual(env_hv["INKLING_FATTN_VEC_GQA3"], "1")
+
+    def test_imp06_fallback_warning_and_cartridge_preflight(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp)
+            models = troot / "models"
+            models.mkdir(parents=True)
+            (models / "Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf").write_bytes(b"stub")
+            _, _, info = serve_inkling.build_launch_spec("companion", repo_root=troot, base_env={"PATH": "x"})
+            self.assertTrue(info["is_fallback_model"])
+
+            # cartridge.cmd_ask must fail before touching /slots/0?action=restore when prefix is missing.
+            calls: list[str] = []
+            orig_http = cartridge.http_json
+            cartridge.http_json = lambda url, payload=None, timeout=600.0: calls.append(url) or {}
+            try:
+                args = cartridge.build_parser().parse_args(
+                    ["ask", "--name", "nonexistent", "--question", "hi", "--dir", str(troot)]
+                )
+                with self.assertRaises(RuntimeError):
+                    cartridge.cmd_ask(args)
+                self.assertEqual(calls, [])
+            finally:
+                cartridge.http_json = orig_http
 
     def test_rocm_bin_prepended_when_present(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

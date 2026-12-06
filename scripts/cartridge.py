@@ -100,6 +100,21 @@ def read_cartridge_meta(cart_dir: Path, stem: str) -> dict[str, Any] | None:
     return json.loads(meta_path.read_text(encoding="utf-8"))
 
 
+def _query_server_props(url: str) -> dict[str, Any] | None:
+    """Fetch best-effort model/context properties from a running llama-server /props endpoint."""
+    try:
+        props = http_json(f"{url}/props", timeout=5.0)
+        if not isinstance(props, dict):
+            return None
+        dgs = props.get("default_generation_settings") or {}
+        return {
+            "model_path": props.get("model_path"),
+            "n_ctx": dgs.get("n_ctx") or props.get("n_ctx"),
+        }
+    except Exception:
+        return None
+
+
 def _resolve_dir(p: Path) -> Path:
     return p if p.is_absolute() else (_REPO_ROOT / p)
 
@@ -177,6 +192,7 @@ def cmd_bake(args: argparse.Namespace) -> int:
     file_bytes = bin_path.stat().st_size if bin_path.exists() else int(save_resp.get("n_written") or 0)
     kib_per_tok = (file_bytes / 1024.0) / max(1, n_saved)
 
+    server_props = _query_server_props(url)
     meta = {
         "name": stem,
         "filename": filename,
@@ -188,6 +204,7 @@ def cmd_bake(args: argparse.Namespace) -> int:
         "tokens_cached": toks_cached,
         "n_saved": n_saved,
         "file_bytes": file_bytes,
+        "server_props": server_props,
         "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
     meta_path = write_cartridge_meta(cart_dir, stem, meta)
@@ -225,6 +242,7 @@ def cmd_save(args: argparse.Namespace) -> int:
                 "filename": filename,
                 "n_saved": n_saved,
                 "file_bytes": file_bytes,
+                "server_props": _query_server_props(url),
                 "note": f"raw slot {args.slot} snapshot",
                 "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
             },
@@ -260,6 +278,33 @@ def cmd_ask(args: argparse.Namespace) -> int:
     filename = f"{stem}.bin"
     url = args.url.rstrip("/")
 
+    meta = read_cartridge_meta(cart_dir, stem)
+    prefix: str | None = None
+    if args.file or args.text:
+        doc_text, _ = read_doc_sources(args.file, args.text)
+        prefix = build_inkling_prefix(doc_text, system_prompt=args.system)
+    elif meta and isinstance(meta.get("prefix"), str):
+        prefix = meta["prefix"]
+
+    if prefix is None:
+        raise RuntimeError(
+            f"No saved prefix found for '{stem}'. Pass --file/--text or bake it first with `cartridge.py bake`."
+        )
+
+    # Preflight compatibility check BEFORE touching the live server slot.
+    meta_props = meta.get("server_props") if isinstance(meta, dict) else None
+    if not isinstance(meta_props, dict) or not meta_props.get("model_path"):
+        print(f"[cartridge] Note: no model compatibility manifest in '{stem}.meta.json' (compatibility=unknown).", flush=True)
+    else:
+        live_props = _query_server_props(url)
+        if live_props and live_props.get("model_path"):
+            saved_name = Path(str(meta_props["model_path"])).name
+            live_name = Path(str(live_props["model_path"])).name
+            if saved_name != live_name:
+                raise RuntimeError(
+                    f"Cartridge '{stem}' model mismatch before restore: saved for '{saved_name}', live server has '{live_name}'."
+                )
+
     if not args.no_load:
         t0 = time.perf_counter()
         res_resp = http_json(f"{url}/slots/{args.slot}?action=restore", {"filename": filename}, timeout=300.0)
@@ -267,20 +312,6 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print(
             f"[cartridge] Restored '{filename}' into slot {args.slot} ({res_resp.get('n_restored', '?')} tok, {restore_ms:.1f} ms)",
             flush=True,
-        )
-
-    prefix: str | None = None
-    if args.file or args.text:
-        doc_text, _ = read_doc_sources(args.file, args.text)
-        prefix = build_inkling_prefix(doc_text, system_prompt=args.system)
-    else:
-        meta = read_cartridge_meta(cart_dir, stem)
-        if meta and isinstance(meta.get("prefix"), str):
-            prefix = meta["prefix"]
-
-    if prefix is None:
-        raise RuntimeError(
-            f"No saved prefix found for '{stem}'. Pass --file/--text or bake it first with `cartridge.py bake`."
         )
 
     full_prompt = build_prompt_from_prefix(prefix, args.question)

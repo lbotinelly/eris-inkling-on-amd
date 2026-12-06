@@ -45,11 +45,21 @@ def compute_dup8(text: str, min_gap: int = 8, jaccard_threshold: float = 0.75) -
     }
 
 
-def _step_to_prob_map(top_logprobs: list[dict[str, Any]], eps: float = 1e-12) -> dict[str, float]:
+def _entry_key(entry: dict[str, Any]) -> tuple[str, bool]:
+    """Return a canonical token key preferring stable token IDs over surface text."""
+    tok_id = entry.get("id")
+    if tok_id is not None:
+        return f"id:{tok_id}", True
+    return f"tok:{entry.get('token', '')}", False
+
+
+def _step_to_prob_map(top_logprobs: list[dict[str, Any]], eps: float = 1e-12) -> tuple[dict[str, float], bool]:
     """Convert a llama-server top_logprobs list into a normalized probability dictionary."""
     probs: dict[str, float] = {}
+    all_ids = True
     for entry in top_logprobs:
-        tok = str(entry.get("token", entry.get("id", "")))
+        tok, used_id = _entry_key(entry)
+        all_ids = all_ids and used_id
         lp = float(entry.get("logprob", -100.0))
         p = max(eps, math.exp(lp))
         probs[tok] = probs.get(tok, 0.0) + p
@@ -57,7 +67,7 @@ def _step_to_prob_map(top_logprobs: list[dict[str, Any]], eps: float = 1e-12) ->
     if total > 0:
         for k in probs:
             probs[k] /= total
-    return probs
+    return probs, all_ids
 
 
 def compute_topk_kl(
@@ -67,15 +77,17 @@ def compute_topk_kl(
 ) -> dict[str, Any]:
     """Compare greedy token parity and top-K KL(P_ref || P_cand) across aligned prompts.
 
-    Also computes strictly prefix-locked `step0_mean_kl` / `step0_max_kl` (step 0 only,
-    before any autoregressive token divergence changes subsequent prefixes) and
-    `first_diverge_step_mean` across prompts.
+    Uses stable token IDs whenever available (avoiding collisions when special tokens
+    decode to empty strings). Also computes strictly prefix-locked `step0_mean_kl` /
+    `step0_max_kl` and `first_diverge_step_mean` across prompts.
     """
     greedy_matches = 0
     total_tokens = 0
     kl_values: list[float] = []
     step0_kls: list[float] = []
     first_diverge_steps: list[int] = []
+    used_id_steps = 0
+    used_fallback_steps = 0
 
     cand_by_id = {p["id"]: p for p in cand_prompts}
 
@@ -89,17 +101,35 @@ def compute_topk_kl(
         diverged_at: int | None = None
         for i in range(n):
             total_tokens += 1
-            r_tok = ref_steps[i].get("token")
-            c_tok = cand_steps[i].get("token")
-            if r_tok == c_tok:
+            r_id = ref_steps[i].get("id")
+            c_id = cand_steps[i].get("id")
+            if r_id is not None and c_id is not None:
+                matched = r_id == c_id
+                used_id_steps += 1
+            else:
+                matched = ref_steps[i].get("token") == cand_steps[i].get("token")
+                used_fallback_steps += 1
+
+            if matched:
                 greedy_matches += 1
             elif diverged_at is None:
                 diverged_at = i
 
-            p_map = _step_to_prob_map(ref_steps[i].get("top_logprobs", []), eps=eps)
-            q_map = _step_to_prob_map(cand_steps[i].get("top_logprobs", []), eps=eps)
+            p_map, p_ids = _step_to_prob_map(ref_steps[i].get("top_logprobs", []), eps=eps)
+            q_map, q_ids = _step_to_prob_map(cand_steps[i].get("top_logprobs", []), eps=eps)
             if not p_map or not q_map:
                 continue
+            if not (p_ids and q_ids):
+                # Re-key by token text if one side lacks IDs so support aligns consistently.
+                if p_ids != q_ids:
+                    p_map = {
+                        f"tok:{e.get('token', '')}": v
+                        for e, v in zip(ref_steps[i].get("top_logprobs", []), p_map.values())
+                    }
+                    q_map = {
+                        f"tok:{e.get('token', '')}": v
+                        for e, v in zip(cand_steps[i].get("top_logprobs", []), q_map.values())
+                    }
 
             support = set(p_map) | set(q_map)
             p_raw = {k: p_map.get(k, eps) for k in support}
@@ -119,7 +149,16 @@ def compute_topk_kl(
 
         first_diverge_steps.append(diverged_at if diverged_at is not None else n)
 
+    if used_id_steps > 0 and used_fallback_steps == 0:
+        key_mode = "id"
+    elif used_id_steps > 0:
+        key_mode = "mixed"
+    else:
+        key_mode = "token_fallback"
+
     return {
+        "metric_version": "v2_token_id_topk_surrogate",
+        "token_key_mode": key_mode,
         "greedy_matches": greedy_matches,
         "total_tokens": total_tokens,
         "greedy_match_rate": (greedy_matches / total_tokens) if total_tokens else 0.0,
@@ -170,3 +209,84 @@ def validate_result_schema(data: dict[str, Any]) -> list[str]:
                 errors.append(f"tier3_resources.{k} is required")
 
     return errors
+
+
+def evaluate_gates(
+    data: dict[str, Any],
+    *,
+    max_step0_kl: float = 0.5,
+    max_shared_delta_mib: float = 512.0,
+    expected_prompts: int = 10,
+) -> dict[str, Any]:
+    """Evaluate 4-tier acceptance gates explicitly as PASS, FAIL, or INCOMPLETE."""
+    t1 = data.get("tier1_parity", {})
+    t1a = t1.get("t1a_prompts", {})
+    vs_ref = t1a.get("vs_reference") or {}
+    if (
+        not vs_ref
+        or vs_ref.get("reference_file") == "self"
+        or int(t1a.get("prompt_count") or 0) < expected_prompts
+        or vs_ref.get("step0_mean_kl") is None
+    ):
+        parity_status = "INCOMPLETE"
+    elif float(vs_ref["step0_mean_kl"]) <= max_step0_kl:
+        parity_status = "PASS"
+    else:
+        parity_status = "FAIL"
+
+    needle_map = t1.get("t1b_needle", {})
+    if not isinstance(needle_map, dict) or not needle_map:
+        needle_status = "INCOMPLETE"
+    elif any(int(b.get("total") or 0) == 0 for b in needle_map.values()):
+        needle_status = "INCOMPLETE"
+    elif all(int(b.get("passed") or 0) == int(b.get("total") or 0) for b in needle_map.values()):
+        needle_status = "PASS"
+    else:
+        needle_status = "FAIL"
+
+    prose = t1.get("t1c_long_prose", {})
+    if prose.get("exact_dup8") is None or prose.get("near_dup8") is None:
+        prose_status = "INCOMPLETE"
+    elif int(prose["exact_dup8"]) == 0 and int(prose["near_dup8"]) == 0:
+        prose_status = "PASS"
+    else:
+        prose_status = "FAIL"
+
+    t3 = data.get("tier3_resources", {})
+    if (
+        t3.get("telemetry_available") is False
+        or int(t3.get("samples") or 0) == 0
+        or t3.get("delta_shared_gpu_mem_mib") is None
+    ):
+        spill_status = "INCOMPLETE"
+    elif float(t3["delta_shared_gpu_mem_mib"]) <= max_shared_delta_mib:
+        spill_status = "PASS"
+    else:
+        spill_status = "FAIL"
+
+    gates = {
+        "parity_step0_kl": parity_status,
+        "needle_recall": needle_status,
+        "prose_antiloop": prose_status,
+        "vram_no_spill": spill_status,
+    }
+    statuses = set(gates.values())
+    if "FAIL" in statuses:
+        overall = "FAIL"
+    elif "INCOMPLETE" in statuses:
+        overall = "INCOMPLETE"
+    else:
+        overall = "PASS"
+
+    return {
+        "overall": overall,
+        "gates": gates,
+        "thresholds": {
+            "max_step0_kl": max_step0_kl,
+            "max_shared_delta_mib": max_shared_delta_mib,
+            "expected_prompts": expected_prompts,
+            "exact_dup8": 0,
+            "near_dup8": 0,
+        },
+        "reference_file": vs_ref.get("reference_file"),
+    }
