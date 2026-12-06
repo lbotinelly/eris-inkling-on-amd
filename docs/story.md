@@ -83,7 +83,15 @@ python scripts/cartridge.py ask  --name lessons --question "Why did Rung 6 spill
 python scripts/cartridge.py arena-demo --tokens 4000
 ```
 
-## 7. Standing on the shoulders of giants
+## 7. What paid off (and what was the most fun)
+
+Looking back at where this started, a regular Windows 11 gaming PC with a single RX 7900 XTX went from `58.86 tok/s` Vulkan prefill and a `20k` FP16 ceiling to `4,435.64 tok/s` prefill, `173.97 tok/s` speculative DSpark decode (`169.16 tok/s` at `131k`), `376.44 tok/s` aggregate across 8 swarm slots, `0.2246` `step0_mean_kl` on live 4-bit KV via Rademacher `WHT-128`, and all-GPU `256k` zero-spill context (`55.53 tok/s`, `12/12` needle recall).
+
+The biggest wins were rarely single magic flags. My favorite part of the whole project was watching ideas from three different people snap together: keeping Makdok's native `NVFP4` layers untouched, trimming only the single-pass coda with Goku's streaming re-quantizer, borrowing Orual's `-ot token_embd.weight=CPU`, and finally catching that one sneaky `-ub 512` WDDM scratch fix to make `256k` stick cleanly inside VRAM. Right behind that was watching the 4-tier gate catch `INKLING2_SWA_DROP_N=10` looping at `106` `near_dup8` repeats before it could sneak in as a fake speedup.
+
+And as a toy to live with day to day, Zero-RoPE KV cartridges change how the model feels. Baking a doc or lore file once and snapping `32k` to `100k` tokens back into memory in `118 ms` to `162 ms` (or scanning `256k` 2-bit sketches in `1.43 ms` on HIP) turns giant context from a coffee break into something instantaneous. If you pull the repo and try just one thing, spin up `companion` or `swarm` and load your first `.bin` cartridge.
+
+## 8. Standing on the shoulders of giants
 
 Everything here builds on work shared openly by the Inkling community:
 
@@ -96,6 +104,6 @@ Everything here builds on work shared openly by the Inkling community:
 - Orual (`@nonbinary.computer`, [`orual/inkspren`](https://github.com/orual/inkspren)) for RDNA4 `gfx1201` ROCm work (`145.6 tok/s`, `ColdCache`), `address_space(1)` `flat_load` elimination notes, and the `-ot token_embd.weight=CPU` placement idea behind Rung 6.
 - Bluesky and GitHub contributors tracked in [`community-sweep.md`](research/community-sweep.md): Iska (`@iskamag.com`), Mei (`@mei.computer`, [`tijs/mei`](https://github.com/tijs/mei)), Chris Patil (`@donotgogently.bsky.social`), Josh Landau (`@jslandau.cc`), Ant Stanley (`@iamstan.dev`), Tima Kunayev (`@dj.kz`), Amy Tobey (`@renice.bsky.social`, [`tobert/nagaya`](https://github.com/tobert/nagaya)), and Oskar (`@austegard.com`).
 
-## 8. Where to go next
+## 9. Where to go next
 
 You can spin up any preset or play with `.bin` and `.ikv` cartridges using [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). If you are adapting this repo to another AMD GPU (`8 GB to 48+ GB`, RDNA 2, RDNA 3, RDNA 3.5 APU, RDNA 4, or CDNA) or handing it to a coding agent, start with [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), and [`docs/getting-started.md`](getting-started.md). For full postmortems and complete benchmark tables, read [`docs/lessons-learned.md`](lessons-learned.md) (`LL-01` through `LL-17`) and [`docs/results.md`](results.md).
