@@ -81,8 +81,8 @@ All models belong under `models/` (never committed):
 2. **Highest Raw Speed on RDNA3 `gfx1100` (`111 tok/s` B=1, `174 tok/s` DSpark, `4,435 tok/s` prefill):**
    - Build [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd) (`inkling2-amd` branch) with HIP `-DAMDGPU_TARGETS=gfx1100`.
    - Combine with our streaming coda re-quant (`gguf_stream_requant_multi`) + `-ot token_embd.weight=CPU` to smash through `96k` into **`131k–256k` all-GPU**!
-3. **Highest 4-Bit KV Fidelity (`step0_mean_kl = 0.2246`) & Native HIP `WHT-KV4` Cartridges (`799×` DRAM swap, `1.43 ms` scan):**
-   - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](../patches/ikv-wht-hip-gfx1100.patch) via [`scripts/build-llama-hip-win.cmd`](../scripts/build-llama-hip-win.cmd) on `ggml-org/llama.cpp` commit **`1d3aad2fd`** (`87f816e87~1`). Follow [`patches/README.md`](../patches/README.md) for the exact `git apply` order.
+3. **Highest 4-Bit KV Fidelity (`fidelity-hive`) & Native HIP `WHT-KV4` Cartridges (`812.8×` DRAM load, `1.47 ms` scan):**
+   - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](../patches/ikv-wht-hip-gfx1100.patch) against pinned `ggml-org/llama.cpp@1d3aad2fd811a2a5efdd4eeb192eaefc1764519c` and `godspede/construct-llama-hive@866720ca57865943a1bd38a81dea0f07e5e47446`, then build core + auxiliary tools via [`scripts/build-llama-hip-win.cmd`](../scripts/build-llama-hip-win.cmd) and [`scripts/build-hive-tools-win.cmd`](../scripts/build-hive-tools-win.cmd). Follow [`patches/README.md`](../patches/README.md) for exact commands.
 4. **RDNA4 (`gfx1201`) on Linux:**
    - Look at [`orual/inkspren`](https://github.com/orual/inkspren) (`IQ3_XXS`, `KV8` INT8 WMMA prefill, automatic `KV8 -> WHT2 KV4` `ColdCache`). Note: strictly Linux-only + tuned for `gfx1201`; do not copy GPL-3.0 code into Apache-2.0 forks.
 
@@ -122,10 +122,10 @@ Save yourself hours — check every one of these before changing code or trustin
 ## Phase 4: Verify Before Claiming Any Optimization
 
 ```powershell
-# 1. Unit tests must pass
+# 1. Unit tests must pass (works on both Windows and Linux)
 python -m unittest discover -s tests -v
 
-# 2. Run 4-tier benchmark against your FP16-KV reference (T1a parity + T1b needle + T1c anti-loop + T2 + T3)
+# 2. Run 4-tier benchmark against your FP16-KV reference (--reference-parity fails closed if missing!)
 $env:PATH = "$PWD\work\rocm-sdk\bin;" + $env:PATH
 python bench/run_baseline.py --run-id my_test --backend rocm ... --reference-parity results/ref_makdok_fp16kv.json --out results/my_test.json
 

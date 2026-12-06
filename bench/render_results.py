@@ -198,7 +198,7 @@ def render_markdown(results_dir: Path) -> str:
             lines.extend(
                 [
                     "",
-                    f"## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & 3.12M Pool (`{d['meta']['run_id']}`)",
+                    f"## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & Synthetic 3.12M Pool (`{d['meta']['run_id']}`)",
                     "",
                     f"- **Global `WHT-KV4` footprint:** `{wht.get('global_passes', {}).get('kv_kib_per_token', 8.25):.2f} KiB/tok` | **Tiered-SWA:** `{wht.get('tiered_swa', {}).get('payload_mib', 26.25):.2f} MiB` (vs `160 MiB` FP16)",
                     f"- **HIP 2-bit Page Scan (`gfx1100`, `cuda={s256.get('cuda')}`):** `256k = {float(s256.get('ms') or 0):.3f} ms`, `1M = {float(s1m.get('ms') or 0):.3f} ms` (needle rank `1` at `10/50/90%`)",
@@ -216,34 +216,38 @@ def render_markdown(results_dir: Path) -> str:
                 lines.extend(
                     [
                         "",
-                        "| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | Exact Match | Needle |",
-                        "|---|---:|---:|---:|---:|---:|---:|---:|",
+                        "| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | DRAM Exact (`10-tok`) | DRAM Needle | NVMe Queried |",
+                        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
                     ]
                 )
                 for s in swaps:
                     if "error" in s:
-                        lines.append(f"| `{s.get('label')}` | — | — | — | ERROR | — | — | — |")
+                        lines.append(f"| `{s.get('label')}` | — | — | — | ERROR | — | — | — | — |")
                         continue
                     nv_s = f"{float(s['nvme_load_ms']):.2f} ms" if s.get("nvme_load_ms") is not None else "—"
+                    nv_q = "No (timing only)" if s.get("nvme_queried") is False else "No (v1 harness)"
                     lines.append(
                         f"| `{s.get('label')}` | {s.get('n_tokens')} | {float(s.get('prefill_ms') or 0):.1f} ms | "
                         f"{float(s.get('swap_save_dram_ms') or 0):.2f} ms | "
                         f"{float(s.get('dram_load_ms') or 0):.2f} ms ({s.get('dram_speedup_vs_cold_prefill')}x) | "
-                        f"{nv_s} | `{s.get('greedy_exact_continuation')}` | `{s.get('needle_recalled')}` |"
+                        f"{nv_s} | `{s.get('greedy_exact_continuation')}` | `{s.get('needle_recalled')}` | {nv_q} |"
                     )
             pool = d.get("two_tier_pool_3m", {})
             if pool:
+                dram_tok = pool.get("dram_actual_tokens") or "181,056 (worker11)"
+                dram_ms = pool.get("swap_dram_worker_ms") or pool.get("swap_240k_dram_ms")
+                sample_n = pool.get("sample_size") or 200
                 lines.extend(
                     [
                         "",
-                        f"- **3.12M Two-Tier Warm Pool (`{pool.get('unique_tokens', 0):,}` unique tokens):** "
+                        f"- **Synthetic Two-Tier Page Store Benchmark (`{pool.get('unique_tokens', 0):,}` synthetic token positions, buffered I/O, not live GPU model inference):** "
                         f"Tier-1 DRAM `{pool.get('tier1_mib')} MiB` ({pool.get('tier1_pages')} pages), "
                         f"Tier-2 NVMe `{pool.get('tier2_mib')} MiB` ({pool.get('tier2_pages')} pages), "
                         f"Dedup hits `{pool.get('dedup_hits')}`, "
-                        f"`240k DRAM swap = {pool.get('swap_240k_dram_ms')} ms`, "
+                        f"`worker DRAM swap ({dram_tok} tok) = {dram_ms} ms`, "
                         f"`100k NVMe swap = {pool.get('swap_100k_nvme_ms')} ms`, "
                         f"`240k NVMe swap = {pool.get('swap_240k_nvme_ms')} ms`, "
-                        f"Reconstruction `{pool.get('needle_reconstruction_pct')}%`.",
+                        f"`{sample_n}`-page sample reconstruction `{pool.get('needle_reconstruction_pct')}%`.",
                     ]
                 )
 
@@ -264,6 +268,59 @@ def render_markdown(results_dir: Path) -> str:
             ]
         )
 
+    ab_rdna_v2 = results_dir / "ablation_rdna3_tunables_v2_win.json"
+    if ab_rdna_v2.exists():
+        ar2 = json.loads(ab_rdna_v2.read_text(encoding="utf-8"))
+        mg2 = ar2.get("hip_graph_makdok", {})
+        hg2 = ar2.get("hip_graph_hive", {})
+        lr2 = ar2.get("inkling2_last_rows", {})
+        dl2 = ar2.get("deltas", {})
+        lines.extend(
+            [
+                "",
+                "## Ablation v2 — True `hipGraph` ON (`GGML_CUDA_DISABLE_GRAPHS` Unset) vs. Pipelined (`=1`) on `gfx1100`",
+                "",
+                "*Supersedes historical v1 `GGML_CUDA_DISABLE_GRAPHS=0` check (`LL-09`, `IMP-01`): `ggml-cuda/graph.cuh` disables graphs whenever the env key exists regardless of value.*",
+                "",
+                "| Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |",
+                "|---|---:|---:|---:|---:|---:|",
+                "| Makdok `hipGraph` ON (env unset) | {pp} | {d0} | {d4} | {d16} | `{b1} / {b4} / {b8}` |".format(
+                    pp=mg2.get("graph_on", {}).get("bench", {}).get("pp512", "—"),
+                    d0=mg2.get("graph_on", {}).get("bench", {}).get("tg128_d0", "—"),
+                    d4=mg2.get("graph_on", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=mg2.get("graph_on", {}).get("bench", {}).get("tg128_d16384", "—"),
+                    b1=mg2.get("graph_on", {}).get("batched", {}).get("B1", "—"),
+                    b4=mg2.get("graph_on", {}).get("batched", {}).get("B4", "—"),
+                    b8=mg2.get("graph_on", {}).get("batched", {}).get("B8", "—"),
+                ),
+                "| Makdok Pipelined (`DISABLE_GRAPHS=1`) | {pp} | **{d0}** ({pct:+.2f}%) | **{d4}** | **{d16}** | `{b1} / {b4} / {b8}` |".format(
+                    pp=mg2.get("graph_off", {}).get("bench", {}).get("pp512", "—"),
+                    d0=mg2.get("graph_off", {}).get("bench", {}).get("tg128_d0", "—"),
+                    pct=float(dl2.get("makdok_graph_off_vs_on_pct", {}).get("tg128_d0") or 0.0),
+                    d4=mg2.get("graph_off", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=mg2.get("graph_off", {}).get("bench", {}).get("tg128_d16384", "—"),
+                    b1=mg2.get("graph_off", {}).get("batched", {}).get("B1", "—"),
+                    b4=mg2.get("graph_off", {}).get("batched", {}).get("B4", "—"),
+                    b8=mg2.get("graph_off", {}).get("batched", {}).get("B8", "—"),
+                ),
+                "| Hive HIP `hipGraph` ON (unset, live WHT-128) | {pp} | {d0} | **{d4}** | **{d16}** | — |".format(
+                    pp=hg2.get("graph_on", {}).get("bench", {}).get("pp512", "—"),
+                    d0=hg2.get("graph_on", {}).get("bench", {}).get("tg128_d0", "—"),
+                    d4=hg2.get("graph_on", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=hg2.get("graph_on", {}).get("bench", {}).get("tg128_d16384", "—"),
+                ),
+                "| Hive HIP Pipelined (`DISABLE_GRAPHS=1`, WHT-128) | {pp} | **{d0}** ({pct:+.2f}%) | {d4} | {d16} | — |".format(
+                    pp=hg2.get("graph_off", {}).get("bench", {}).get("pp512", "—"),
+                    d0=hg2.get("graph_off", {}).get("bench", {}).get("tg128_d0", "—"),
+                    pct=float(dl2.get("hive_graph_off_vs_on_pct", {}).get("tg128_d0") or 0.0),
+                    d4=hg2.get("graph_off", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=hg2.get("graph_off", {}).get("bench", {}).get("tg128_d16384", "—"),
+                ),
+                "",
+                f"- **`INKLING2_LAST_ROWS=16` vs `0` (v2):** `pp512` `{lr2.get('last_rows_0', {}).get('pp512')}` -> `{lr2.get('last_rows_16', {}).get('pp512')}`, `pp2048` `{lr2.get('last_rows_0', {}).get('pp2048')}` -> `{lr2.get('last_rows_16', {}).get('pp2048')}`, `pp4096` `{lr2.get('last_rows_0', {}).get('pp4096')}` -> `{lr2.get('last_rows_16', {}).get('pp4096')}`.",
+            ]
+        )
+
     ab_rdna = results_dir / "ablation_rdna3_tunables_win.json"
     if ab_rdna.exists():
         ar = json.loads(ab_rdna.read_text(encoding="utf-8"))
@@ -274,7 +331,7 @@ def render_markdown(results_dir: Path) -> str:
         lines.extend(
             [
                 "",
-                "## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)",
+                "## Historical v1 Tunables Check (Superseded by Ablation v2 — `DISABLE_GRAPHS=0` Confound)",
                 "",
                 "*Root-cause note: see [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100) for Windows WDDM vs. Linux `gfx1031` behavior.*",
                 "",
@@ -396,6 +453,80 @@ def render_markdown(results_dir: Path) -> str:
                 f"| `{t.get('tensor')}` | `{t.get('kurtosis_raw'):.2f}` -> **`{t.get('kurtosis_rwht128'):.2f}`** | **+{t.get('sym4_b32', {}).get('mse_reduction_pct')}%** | **+{t.get('sym5_b32', {}).get('mse_reduction_pct')}%** |"
             )
 
+    ab_wht = results_dir / "ablation_wht128_matched_iq4nl_requant_win.json"
+    if ab_wht.exists():
+        aw = json.loads(ab_wht.read_text(encoding="utf-8"))
+        aa = aw.get("arms", {})
+        u_ref = aa.get("q4_unrotated", {}).get("vs_matched_fp16_ref", {})
+        w_ref = aa.get("q4_wht128_rademacher", {}).get("vs_matched_fp16_ref", {})
+        u_t2 = aa.get("q4_unrotated", {}).get("t2_server_decode", {})
+        w_t2 = aa.get("q4_wht128_rademacher", {}).get("t2_server_decode", {})
+        u_p = aa.get("q4_unrotated", {}).get("t1c_long_prose", {})
+        w_p = aa.get("q4_wht128_rademacher", {}).get("t1c_long_prose", {})
+        lines.extend(
+            [
+                "",
+                "## Matched-Weight WHT-128 ON vs. OFF A/B (`IQ4_NL-requant`, Token-ID Metrics `BEN-01`/`BEN-03`)",
+                "",
+                f"*Identical model (`{aw.get('meta', {}).get('model_name')}`), identical reference (`{aw.get('meta', {}).get('reference_file')}`), and token-ID top-K KL surrogate (`{aw.get('meta', {}).get('metric_version')}`).*",
+                "",
+                "| Arm | Greedy Match | `step0_mean_kl` | `step0_max_kl` | `T2` Decode (`tok/s`) | Prose `near_dup8` (`exact`) |",
+                "|---|---:|---:|---:|---:|---:|",
+                f"| Unrotated `q4_0` KV (WHT OFF) | `{u_ref.get('greedy_matches')}/{u_ref.get('total_tokens')}` | `{float(u_ref.get('step0_mean_kl') or 0):.4f}` | `{float(u_ref.get('step0_max_kl') or 0):.4f}` | {float(u_t2.get('predicted_per_second') or 0):.2f} | `{u_p.get('near_dup8')} ({u_p.get('exact_dup8')})` |",
+                f"| Rademacher `WHT-128 q4_0` (`fidelity-hive`) | **`{w_ref.get('greedy_matches')}/{w_ref.get('total_tokens')}`** | **`{float(w_ref.get('step0_mean_kl') or 0):.4f}`** | **`{float(w_ref.get('step0_max_kl') or 0):.4f}`** | {float(w_t2.get('predicted_per_second') or 0):.2f} | `{w_p.get('near_dup8')} ({w_p.get('exact_dup8')})` |",
+            ]
+        )
+
+    probe_ds = results_dir / "probe_dspark_populated_ctx_win.json"
+    if probe_ds.exists():
+        pd_obj = json.loads(probe_ds.read_text(encoding="utf-8"))
+        lines.extend(
+            [
+                "",
+                f"## Populated-Context DSpark Probe (`{pd_obj.get('meta', {}).get('preset')}` Preset, `135k` Window, `BEN-05`)",
+                "",
+                "| Probe | Evaluated Tokens | Generated Tokens | Client TTFT | Prefill (`tok/s`) | Decode (`tok/s`) | Needle |",
+                "|---|---:|---:|---:|---:|---:|:---:|",
+            ]
+        )
+        for pr in pd_obj.get("probes", []):
+            nd = "—" if pr.get("needle_passed") is None else ("PASS" if pr.get("needle_passed") else "FAIL")
+            lines.append(
+                f"| `{pr.get('label')}` | {pr.get('tokens_evaluated'):,} | {pr.get('tokens_predicted')} | {float(pr.get('client_ttft_ms') or 0) / 1000.0:.2f} s | {float(pr.get('prompt_per_second') or 0):.1f} | **{float(pr.get('predicted_per_second') or 0):.2f}** | `{nd}` |"
+            )
+
+    ab_demo_v2 = results_dir / "demo_vanilla_vs_kitted_character_v2_win.json"
+    if ab_demo_v2.exists():
+        dm2 = json.loads(ab_demo_v2.read_text(encoding="utf-8"))
+        da2 = dm2.get("arms", {})
+        rocm_ttft = float(da2.get("vanilla_rocm", {}).get("client_ttft_ms") or 0.0)
+        lines.extend(
+            [
+                "",
+                "## Practical Payoff v2 — Matched-Prompt Streamed `15,962`-Token Character `.md` Workflow (`demo_vanilla_vs_kitted_character_v2_win.json`)",
+                "",
+                "| Arm | Streamed Client TTFT | 192-Tok Reply (`decode`) | Client Total Time | Client TTFT Speedup vs. Vanilla ROCm | In-Character Recall |",
+                "|---|---:|---:|---:|---:|:---:|",
+            ]
+        )
+        rows_dm2 = [
+            ("Vanilla Vulkan (no cartridge)", "vanilla_vulkan"),
+            ("Vanilla ROCm (no cartridge)", "vanilla_rocm"),
+            ("Kitted-Out Cold (`companion` preset)", "kitted_cold"),
+            ("Kitted-Out NVMe `.bin` Cartridge", "kitted_nvme_cartridge"),
+            ("Kitted-Out Warm RAM Cartridge", "kitted_ram_cartridge"),
+        ]
+        for label_dm, key_dm in rows_dm2:
+            r_dm = da2.get(key_dm, {})
+            ct_ms = float(r_dm.get("client_ttft_ms") or 0.0)
+            g_ms = float(r_dm.get("predicted_ms") or 0.0)
+            tot_ms = float(r_dm.get("client_total_ms") or 0.0)
+            sp_w = rocm_ttft / max(0.01, ct_ms)
+            rec = "PASS" if (r_dm.get("recall_tavern") and r_dm.get("recall_oath")) else "FAIL"
+            lines.append(
+                f"| {label_dm} | `{ct_ms / 1000.0:.2f} s` | `{g_ms / 1000.0:.2f} s` (`{float(r_dm.get('decode_tok_s') or 0):.1f}` tok/s) | `{tot_ms / 1000.0:.2f} s` | **`{sp_w:.1f}x`** | `{rec}` |"
+            )
+
     ab_demo = results_dir / "demo_vanilla_vs_kitted_character_win.json"
     if ab_demo.exists():
         dm = json.loads(ab_demo.read_text(encoding="utf-8"))
@@ -404,7 +535,7 @@ def render_markdown(results_dir: Path) -> str:
         lines.extend(
             [
                 "",
-                "## Practical Payoff — `~16k` Character `.md` Workflow (`demo_vanilla_vs_kitted_character_win.json`)",
+                "## Historical v1 Payoff Demo (`demo_vanilla_vs_kitted_character_win.json`, Q1/Q2 Unmatched Prompts)",
                 "",
                 "| Arm | Wait to 1st Word (`TTFT`) | 192-Tok Reply | Total Wall Time | Wait Speedup vs. Vanilla ROCm | In-Character Recall |",
                 "|---|---:|---:|---:|---:|:---:|",

@@ -25,12 +25,12 @@ python scripts/serve_inkling.py swarm --dry-run
 
 | Preset | Engine / GGUF | Ctx / Slots | KV | Key Behavior & Verified Envelope |
 |---|---|---:|---|---|
-| **`companion`** *(default)* | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `135,168` / `1` | `q8_0/q4_0` | Best everyday chat/coding/companion: **`~169 tok/s`** speculative decode, `0` loops, slot cartridges enabled |
-| **`swarm`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `131,072` / `8` | `q8_0/q4_0` | Multi-agent / swarm emulation (`-np 8`, `hipGraph` ON per [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100)): **`~362–376 tok/s`** aggregate + `16 GiB` RAM slot cache |
-| **`longctx`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `263,168` / `1` | `q8_0/q4_0` | Maximum all-GPU zero-spill context (**`256k` @ `55.53 tok/s`**, `12/12` needle incl. `128k`, `-ub 512` mandatory per [`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)) |
-| **`companion-turbo`** | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `65,536` / `1` | `q8_0/q4_0` | Peak speculative speed (**`173.97 tok/s`**) with extra desktop VRAM margin while browsing/coding |
-| **`fast-f16`** | Makdok HIP + `h6-lbf16-UD-Q4_K_M` (`INKLING2_LAST_ROWS=16`) | `20,480` / `1` | `f16/f16` | Highest non-speculative raw speed (**`111 tok/s`** decode, **`4,435 tok/s`** prefill) on shorter docs |
-| **`fidelity-hive`** | Hive HIP (`0001–0005`) + `IQ4_NL-requant` | `135,168` / `1` | `WHT-128 q4_0` | Strictest 4-bit KV fidelity (**`step0_mean_kl = 0.2246`**, `229/320` greedy) via Rademacher WHT-128 + GQA-3 |
+| **`companion`** *(default)* | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `135,168` / `1` | `q8_0/q4_0` | Everyday chat/coding: **`169.16 tok/s`** (61-tok prompt), `104.9 -> 81.8 tok/s` populated (`7.5k–88.7k`), slot cartridges; fallback requires `--allow-fallback` |
+| **`swarm`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `131,072` / `8` | `q8_0/q4_0` | Multi-agent / swarm emulation (`-np 8`, `hipGraph` ON i.e. `DISABLE_GRAPHS` unset per [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100)): **`~362–376 tok/s`** aggregate + `16 GiB` RAM slot cache |
+| **`longctx`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `263,168` / `1` | `q8_0/q4_0` | Maximum all-GPU zero-spill context (**`256k` @ `55.53 tok/s`**, `12/12` needles `8k–128k`, `-ub 512` mandatory per [`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)) |
+| **`companion-turbo`** | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `65,536` / `1` | `q8_0/q4_0` | Peak speculative speed (**`173.97 tok/s`** on 61-tok prompt; `117–142 tok/s` filled `8k–32k`) with desktop headroom |
+| **`fast-f16`** | Makdok HIP + `h6-lbf16-UD-Q4_K_M` (`INKLING2_LAST_ROWS=16`) | `20,480` / `1` | `f16/f16` | Highest non-speculative raw speed (**`111 tok/s`** decode, **`4,435–4,460 tok/s`** `pp2048`) on shorter docs (`~20k`) |
+| **`fidelity-hive`** | Hive HIP (`0001–0005`) + `IQ4_NL-requant` | `135,168` / `1` | `WHT-128 q4_0` | Strictest 4-bit KV (`INKLING_LIVE_WHT_KV=global`, `RADEMACHER=1`, `GQA3=1`): matched A/B `step0_mean_kl = 0.3886` vs `0.5122` (`-24.1%`) |
 
 ### Connecting OpenAI Clients & Llama Chat
 
@@ -50,11 +50,11 @@ Common overrides:
 
 ### What Makes Inkling-2-Mini Special?
 
-Inkling-2-Mini stores long-range memory **without RoPE** (`rope.dimension_count = 0`) across its **8 global attention passes**, while the other **40 passes** are Sliding Window Attention (`1,024`-token ring). Because those 8 global passes carry no position-encoded rotation in KV space and Makdok's **`INKLING2_CACHE_TAIL=2048`** captures the exact recent SWA boundary cleanly, prefilled KV state for a document, persona lore, or codebase behaves like a **portable read-only "cartridge"**:
+Inkling-2-Mini stores long-range memory **without RoPE** (`rope.dimension_count = 0`) across its **8 global attention passes**, while the other **40 passes** are Sliding Window Attention (`1,024`-token ring). Paired with **`INKLING2_CACHE_TAIL=2048`** to capture the recent SWA boundary cleanly, prefilled KV state for a document, persona lore, or codebase supports saved-prefix restoration and shared-prefix reuse (arbitrary multi-doc composition is untested):
 
 - Pre-bake a `32k–100k` document once instead of re-prefilling it on every turn or restart.
-- Restore a `32k` cartridge from RAM in **`~118 ms` (`85×` vs cold prefill)** or from NVMe `.bin` in **`~669 ms` (`15×` vs cold)** ([`results.md`](results.md)).
-- Restore `100k` (`126,501` tokens) in **`162 ms` (`799×`)** inside `kv_arena_cli`'s pageable DRAM cache ([`LL-03`](lessons-learned.md#ll-03-wddm-pinned-host-memory-trap-e55)).
+- Restore a `28.7k` (`32k` nominal) cartridge from RAM in **`~118 ms` (`85.1×` vs `10.06 s` cold prefill)** or from NVMe `.bin` in **`~669 ms` (`15.0×` vs cold)** ([`results.md`](results.md)).
+- Load `126,501` tokens in **`159.17 ms` (`812.8×` vs `129.37 s` cold)** inside `kv_arena_cli`'s pageable DRAM cache ([`LL-03`](lessons-learned.md#ll-03-wddm-pinned-host-memory-trap-e55)), with verified 10-token exact continuation (`nvme` disk-path querying hits an upstream uncached-logits bug, so NVMe is timed without post-load query).
 
 ### When Should You Use Which Cartridge Tier?
 
@@ -181,7 +181,7 @@ asyncio.run(main())
 
 ## 5. Cartridge Caveats (Read Once!)
 
-1. **Exact Prefix Guard (Why `bake` Writes `.meta.json`):** `llama-server` KV prefix reuse only hits cached tokens when the tokenized prefix matches **byte-for-byte** from token `0` up to the divergent user question. `cartridge.py bake` stores the exact rendered prompt prefix in `<name>.meta.json` so `cartridge.py ask` hits `tokens_cached ≈ n_saved` cleanly every time.
-2. **Engine + Model + KV-Type Coupling:** Saved `.bin` slot files are binary snapshots tied to the **exact GGUF model, `-ctk`/`-ctv` KV quantization, and engine build** that created them (do not load a `companion` `q8_0/q4_0` cartridge into `fidelity-hive` `WHT-128 q4_0`!).
+1. **Exact Prefix Guard & Preflight Check (Why `bake` Writes `.meta.json`):** `llama-server` KV prefix reuse only hits cached tokens when the tokenized prefix matches **byte-for-byte** from token `0` up to the divergent user question. `cartridge.py bake` stores the rendered prefix and server `model_path` in `<name>.meta.json`, and `cartridge.py ask` validates prefix presence and model compatibility **before** calling `/slots/{slot}?action=restore`.
+2. **Engine + Model + KV-Type Coupling:** Saved `.bin` slot files are binary snapshots tied to the **exact GGUF model, `-ctk`/`-ctv` KV quantization, and engine build** that created them (do not load a `companion` `q8_0/q4_0` cartridge into `fidelity-hive` `WHT-128 q4_0`!). Similarly, `serve_inkling.py` blocks silent un-requantized model fallback unless `--allow-fallback` is explicitly passed.
 3. **Never Commit Cartridges:** Keep `.bin` and `.ikv` files under gitignored `work/cartridges/` (`AGENTS.md` Rule #3).
 4. **`256k` Single-Stream Safety (`longctx`):** Always keep `-ub 512` and `-ot token_embd.weight=CPU` when pushing past `176k` on a 24 GB Windows desktop ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k), [`LL-05`](lessons-learned.md#ll-05-host-mapped-token_embd-cpu-offload-frees-362-mib-at-zero-speed-cost)).

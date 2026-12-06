@@ -80,7 +80,7 @@ Every entry includes observed evidence from `results/*.json`, `patches/`, or `be
 - **Root Cause:** Two guards in upstream CUDA patches assumed NVIDIA naming/architecture checks:
   1. `inkling2_cuda_fa_rel_available()` checked `ggml_backend_reg_by_name("CUDA")` exclusively, skipping `"ROCm"`.
   2. `fattn.cu` patch `0005` placed GQA-3 (`ncols2=3` for `D=128`) only inside `if (turing_mma_available(cc))`.
-- **Fix:** Accept `"ROCm"` alongside `"CUDA"` in `inkling2_cuda_fa_rel_available()`, and mirror the quantized-KV GQA-3 `ncols2=3` dispatch in the non-Turing / `amd_wmma_available` branch in `fattn.cu` ([`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch)). Removing `use_fa_rel` silently degrades latency; enabling both recovers the full **`+42.6%`** speed jump over stock `1d3aad2fd` (`65.50` vs `45.84 tok/s`, [`results/ablation_hive_hip_stock_vs_patched.json`](../results/ablation_hive_hip_stock_vs_patched.json)).
+- **Fix:** Accept `"ROCm"` alongside `"CUDA"` in `inkling2_cuda_fa_rel_available()`, and mirror the quantized-KV GQA-3 `ncols2=3` dispatch in the non-Turing / `amd_wmma_available` branch in `fattn.cu` ([`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch)). In `ablation_hive_hip_stock_vs_patched.json`, patches `0001–0003` (`INKLING_FATTN_VEC_GQA3=0` in both arms) lifted `tg128 @ d=0` **`+42.6%`** over stock `1d3aad2fd` (`45.84 -> 65.37 tok/s`), and enabling the GQA-3 fix allowed `WHT-128 q4_0` (`Rung 3b`) to decode at `64.17 tok/s` alongside FP16 KV (`65.50 tok/s`).
 
 ### LL-08 Makdok use_far WMMA path rejects q4_0 keys
 
@@ -90,11 +90,12 @@ Every entry includes observed evidence from `results/*.json`, `patches/`, or `be
 
 ### LL-09 hipGraph ON vs pipelined is workload-dependent on Windows gfx1100
 
-- **Symptom:** Setting `GGML_CUDA_DISABLE_GRAPHS=1` (`INK_GRAPH=0`) gave a huge boost on `dave-9000ish`'s Linux `gfx1031` setup, raising the question of whether Windows `gfx1100` behaves identically.
-- **Evidence ([`results/ablation_rdna3_tunables_win.json`](../results/ablation_rdna3_tunables_win.json)):** Controlled A/B on Windows 11 `gfx1100` showed a nuanced split:
-  - On **Makdok**, `DISABLE_GRAPHS=1` edged **`+2.72%`** at bare `d=0` `tg128` (`107.91` vs `105.05 tok/s`), `4k` (`101.42` vs `100.17`), and `16k` (`98.44` vs `98.26`), while `hipGraph` ON (`=0`) won `pp512` (`4,170.97` vs `4,048.31`) and `B=8` batching (`365.04` vs `363.96`).
-  - On **Hive HIP**, `hipGraph` ON (`=0`) won outright across decode depths (`65.65` vs `65.33` at `d=0`, `63.20` vs `62.60` at `4k`, `62.20` vs `61.65` at `16k`).
-- **Rule:** Benchmark both modes per engine rather than assuming Linux `gfx1031` defaults carry directly to Windows WDDM `gfx1100`. Also note `INKLING2_LAST_ROWS=16` gives a clean `+0.52%` Makdok `pp512` gain (`4,220.25 -> 4,242.24`, peak `4,435.64` at `pp2048`).
+- **Symptom:** Setting `GGML_CUDA_DISABLE_GRAPHS=1` (`INK_GRAPH=0`) gave a large boost on `dave-9000ish`'s Linux `gfx1031` setup, raising the question of whether Windows `gfx1100` behaves identically.
+- **Hidden Env-Toggle Bug Caught in Code Review (`IMP-01`):** Upstream `ggml/src/ggml-cuda/graph.cuh:66` uses `(getenv("GGML_CUDA_DISABLE_GRAPHS") != nullptr)`. That checks key *existence*, not value — so our v1 run setting `GGML_CUDA_DISABLE_GRAPHS="0"` (`results/ablation_rdna3_tunables_win.json`) actually ran with graphs disabled in both arms!
+- **Controlled v2 Evidence (`GGML_CUDA_DISABLE_GRAPHS` unset vs `=1`, [`results/ablation_rdna3_tunables_v2_win.json`](../results/ablation_rdna3_tunables_v2_win.json)):**
+  - On **Makdok**, pipelined (`DISABLE_GRAPHS=1`) still leads single-stream decode **`+3.40%`** at `d=0` (`108.55` vs `104.98 tok/s`), `4k` (`101.80` vs `101.16`), and `16k` (`98.81` vs `97.27`), while true `hipGraph` ON (unset) wins `pp512` (`4,214.06` vs `4,086.43`) and `B=8` batching (`365.82` vs `363.49`).
+  - On **Hive HIP** (with all live `WHT-128` + `GQA-3` variables explicitly active), true ON and OFF were essentially tied across depths (`65.74` vs `65.80` at `d=0`, `62.65` vs `62.41` at `4k`, `61.01` vs `61.00` at `16k`).
+- **Rule:** To truly enable graphs, **unset** `GGML_CUDA_DISABLE_GRAPHS` cleanly (handled automatically via `PresetSpec.enable_graphs` in [`scripts/serve_inkling.py`](../scripts/serve_inkling.py)). Keep `enable_graphs=False` for single-stream Makdok presets and `enable_graphs=True` for batched `swarm`. Also note v2 `INKLING2_LAST_ROWS=16` vs `0` was within noise on `pp512`/`pp2048`/`pp4096` (`4,460.26` vs `4,447.83` at `pp2048`).
 
 ### LL-10 Windows ROCm SDK PATH vcvars64 mt.exe and MSVC cmath guard
 
@@ -129,9 +130,9 @@ Every entry includes observed evidence from `results/*.json`, `patches/`, or `be
 
 ### LL-14 Judge quantization fidelity with prefix-locked step0_mean_kl
 
-- **Symptom:** Measuring full-sequence autoregressive top-20 KL across 32 greedy steps yields misleadingly huge values (`mean_kl = 12.75–13.62` nats on `Rung 0.5a`, `Rung 5a`, `Rung 6`) even when output quality, needle recall, and coherence are high.
-- **Root Cause:** Once greedy decoding picks a valid near-tie alternative around step ~12 (e.g., phrasing variation), all subsequent steps compare logprobs conditioned on **diverged prefixes**, inflating sequence-averaged KL to `10–15` nats regardless of real model fidelity.
-- **Fix:** Always evaluate **`step0_mean_kl`** (the first generated token, where both engines share the exact locked prompt prefix) alongside greedy match rate, `T1b` needle recall, and `T1c` anti-looping ([`docs/benchmark-spec.md`](benchmark-spec.md)). For example, `Rung 4a` Hive `WHT-128 q4_0` achieves `step0_mean_kl = 0.2246` and `Rung 6` achieves `0.2744`, whereas genuinely broken `drop=10` spikes `step0_mean_kl` to `7.947`.
+- **Symptom:** Measuring full-sequence autoregressive top-20 KL across 32 greedy steps yields misleadingly huge values (`mean_kl = 12.75–13.62` nats on `Rung 0.5a`, `Rung 5a`, `Rung 6`) even when output quality, needle recall, and coherence are high. In addition, special tokens whose surface text decodes as `""` (e.g., ID `200010` vs `200008`) collided when `bench/metrics.py` keyed probability maps by surface `token` strings (`BEN-01`).
+- **Root Cause:** Once greedy decoding picks a valid near-tie alternative around step ~12 (e.g., phrasing variation), all subsequent steps compare logprobs conditioned on **diverged prefixes**, inflating sequence-averaged KL to `10–15` nats regardless of real model fidelity; and keying by empty surface strings merges distinct special token IDs into the same bucket.
+- **Fix:** Key both greedy equality and top-K KL probability support by **stable token IDs** (`v2_token_id_topk_surrogate` in [`bench/metrics.py`](../bench/metrics.py)) and always evaluate against a **matched-weight FP16-KV reference** (`BEN-03`, saving full `t1a_trace.json`). In the matched-weight `IQ4_NL-requant` A/B ([`results/ablation_wht128_matched_iq4nl_requant_win.json`](../results/ablation_wht128_matched_iq4nl_requant_win.json)), Rademacher `WHT-128` cuts `step0_mean_kl` by `-24.1%` (`0.5122 -> 0.3886`, max `2.3106 -> 1.0796`), whereas broken `drop=10` spikes `step0_mean_kl` to `7.947`.
 
 ---
 

@@ -146,9 +146,9 @@ def plot_decode_ladder() -> Path:
         "Eris Turbo Metal\n(Apple M5 Pro, speculative)*",
         "Orual inkspren ROCm\n(RX 9070 XT, IQ3 Linux)*",
         "Goku Dec 6 LoopQ6K+DFlash2\n(RTX 3090 Ti, 17.74 GiB)*",
-        "OUR Rung 0.5b: ROCm+DSpark\n(Q4_K_M + BF16, 65k ctx)",
-        "OUR Rung 5b: Hybrid+DSpark\n(NVFP4+Coda+Q8, 131k ctx)",
-        "OUR Rung 2c: Makdok+DSpark\n(NVFP4-UD+Q8, 65k ctx)",
+        "OUR Rung 0.5b: ROCm+DSpark\n(61-tok prompt, 65k win)",
+        "OUR Rung 5b: Hybrid+DSpark\n(61-tok prompt, 135k win)",
+        "OUR Rung 2c: Makdok+DSpark\n(61-tok prompt, 65k win)",
         "Goku B=8 CUDA\n(RTX 3090 Ti, IQ4_NL)*",
         "OUR Rung 5a: B=8 Hybrid\n(RX 7900 XTX, 160k fit)",
     ]
@@ -192,9 +192,9 @@ def plot_decode_ladder() -> Path:
     fig.text(
         0.5,
         0.02,
-        "*External published refs from different hardware/OS/quants (see docs/research/community-sweep.md). Criterion 15-sample greedy on inkspren RX 9070 XT = 145.6 tok/s; Rung 6 adds 256k zero-spill (55.5 tok/s).",
+        "*External published refs from diff HW/OS/quants (docs/research/community-sweep.md). Peak DSpark bars use a 61-tok prompt; companion populated DSpark decodes 104.9 (8k), 103.9 (32k), 91.0 (64k), 81.8 (96k). Rung 6 = 55.5 @ 256k.",
         ha="center",
-        fontsize=8.3,
+        fontsize=8.1,
         color="#475569",
     )
 
@@ -273,9 +273,9 @@ def plot_context_depth_curve() -> Path:
         arrowprops=dict(arrowstyle="->", color="#0284C7", lw=1.3),
     )
     ax.annotate(
-        "Rung 6 @ 256k: 55.53 tok/s all-GPU\n(12/12 needle incl. 128k, zero spill!)",
+        "Rung 6 @ 256k: 55.53 tok/s all-GPU\n(12/12 needles 8k-128k; 256k pending)",
         xy=(256.0, _bench_ts(r6, 0, 128, 262144)),
-        xytext=(168.0, 39.0),
+        xytext=(158.0, 39.0),
         fontsize=8.6,
         fontweight="bold",
         color="#1E3A8A",
@@ -332,12 +332,13 @@ def plot_context_depth_curve() -> Path:
 
 def plot_cartridge_ttft_speedup() -> Path:
     r2d = _load("rung2d_makdok_slot_cartridge_win.json")
-    r4b = _load("rung4b_hive_cartridges_hip_win.json")
+    v2_path = RESULTS / "rung4b_hive_cartridges_v2_win.json"
+    r4b = json.loads(v2_path.read_text(encoding="utf-8")) if v2_path.exists() else _load("rung4b_hive_cartridges_hip_win.json")
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.5, 6.4), gridspec_kw={"width_ratios": [1.35, 1.0]})
     fig.subplots_adjust(left=0.07, right=0.97, top=0.82, bottom=0.14, wspace=0.25)
 
-    # Left: Log-scale TTFT comparison across 8k slot, 32k slot, 32k arena, 100k arena
+    # Left: Log-scale TTFT / state-load comparison across 8k slot, 32k slot, 32k arena, 100k arena
     c8, c32 = r2d["cases"][0], r2d["cases"][1]
     a32, a100 = r4b["kv_arena_swaps"][0], r4b["kv_arena_swaps"][1]
 
@@ -353,8 +354,8 @@ def plot_cartridge_ttft_speedup() -> Path:
 
     x = np.arange(len(groups))
     w = 0.25
-    b_cold = ax1.bar(x - w, cold_ms, width=w, color="#64748B", label="Cold Prefill TTFT")
-    b_disk = ax1.bar(x, disk_ms, width=w, color="#D97706", label="Warm Disk / NVMe Restore")
+    b_cold = ax1.bar(x - w, cold_ms, width=w, color="#64748B", label="Cold Prefill")
+    b_disk = ax1.bar(x, disk_ms, width=w, color="#D97706", label="Warm Disk / NVMe State Load")
     b_ram = ax1.bar(x + w, ram_ms, width=w, color="#059669", label="Warm RAM / Pinned DRAM Restore")
 
     for bars, clr, is_ram in [(b_cold, "#334155", False), (b_disk, "#B45309", False), (b_ram, "#047857", True)]:
@@ -370,29 +371,31 @@ def plot_cartridge_ttft_speedup() -> Path:
     ax1.set_ylim(20, 480000)
     ax1.set_xticks(x)
     ax1.set_xticklabels(groups)
-    ax1.set_ylabel("Time to Load / First Token (ms, log scale)")
-    ax1.set_title("Zero-RoPE Cartridge TTFT: Cold Prefill vs. Warm Restore")
+    ax1.set_ylabel("Prefill vs. State-Load Latency (ms, log scale)")
+    ax1.set_title("Model-Backed Prefill vs. State-Load Latency")
     ax1.grid(axis="y")
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
     ax1.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1", fontsize=8.3)
 
-    # Right: Native HIP WHT-KV4 Page Scan + 3.12M Pool & Storage Footprint Comparison
+    # Right: Native HIP WHT-KV4 Page Scan + Synthetic TwoTierWhtPool Storage Ops
     wht = r4b["wht_kv4"]
     pool = r4b["two_tier_pool_3m"]
+    dram_tok_s = f"{int(round((pool.get('dram_actual_tokens') or 181056) / 1000.0))}k"
+    dram_ms = pool.get("swap_dram_worker_ms") or pool["swap_240k_dram_ms"]
     scan_labels = [
         "WHT-KV4 HIP Scan\n256k tokens (4,096 pg)",
         "Eris Metal Ref*\n256k page scan",
         "WHT-KV4 HIP Scan\n1M tokens (8,192 pg)",
-        "3.12M Pool Swap\n240k from Tier-1 DRAM",
-        "3.12M Pool Swap\n100k from Tier-2 NVMe",
-        "3.12M Pool Swap\n240k from Tier-2 NVMe",
+        f"[Synthetic Pool] DRAM\n({dram_tok_s} worker11 tok)",
+        "[Synthetic Pool] NVMe\n(100k orch0 buffered)",
+        "[Synthetic Pool] NVMe\n(240k orch0 buffered)",
     ]
     scan_vals = [
         wht["page_scan"]["256k"]["ms"],
         1.6,
         wht["page_scan"]["1m"]["ms"],
-        pool["swap_240k_dram_ms"],
+        dram_ms,
         pool["swap_100k_nvme_ms"],
         pool["swap_240k_nvme_ms"],
     ]
@@ -400,25 +403,27 @@ def plot_cartridge_ttft_speedup() -> Path:
     y2 = np.arange(len(scan_labels))
     bars2 = ax2.barh(y2, scan_vals, height=0.56, color=scan_colors, edgecolor="#334155", linewidth=0.5)
     bars2[1].set_hatch("//")
-    for bar, v in zip(bars2, scan_vals):
+    for i, (bar, v) in enumerate(zip(bars2, scan_vals)):
+        if i >= 3:
+            bar.set_hatch("..")
         ax2.text(v * 1.18, bar.get_y() + bar.get_height() / 2, f"{v:.2f} ms", va="center", ha="left", fontsize=8.5, fontweight="bold", color="#0F172A")
 
     ax2.set_xscale("log")
-    ax2.set_xlim(0.7, 1400)
+    ax2.set_xlim(0.7, 1600)
     ax2.set_yticks(y2)
     ax2.set_yticklabels(scan_labels)
     ax2.set_xlabel("Latency (ms, log scale)")
-    ax2.set_title("HIP WHT-KV4 Page Scan & 3.12M Warm Pool Latency")
+    ax2.set_title("HIP WHT-KV4 Page Scan & Synthetic Page Store")
     ax2.grid(axis="x")
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
     # Info callout inside ax2 bottom-right
     info_txt = (
-        f"3.12M Pool ({pool['unique_tokens']:,} tok)\n"
+        f"Synthetic Pool ({pool['unique_tokens']:,} tok, buf I/O)\n"
         f"- WHT-KV4 Global: {wht['global_passes']['kv_kib_per_token']:.2f} KiB/tok\n"
         f"- Tiered SWA: {wht['tiered_swa']['payload_mib']:.2f} MiB (vs 160 MiB FP16)\n"
-        f"- Reconstruction: {pool['needle_reconstruction_pct']:.0f}% | Scan Rank: #1"
+        f"- 200-pg sample recon: {pool['needle_reconstruction_pct']:.0f}% | Rank: #1"
     )
     ax2.text(
         0.97,
@@ -431,13 +436,13 @@ def plot_cartridge_ttft_speedup() -> Path:
         bbox=dict(boxstyle="round,pad=0.4", fc="#F1F5F9", ec="#64748B", lw=0.9),
     )
 
-    fig.suptitle("Zero-RoPE KV Cartridges on AMD RX 7900 XTX: Up to 799x Instant Context Restore & 1.43 ms GPU Scan", fontsize=14.5, fontweight="bold", y=0.95)
+    fig.suptitle("Zero-RoPE KV Cartridges on AMD RX 7900 XTX: Arena State Loads & Synthetic Page Store", fontsize=14.0, fontweight="bold", y=0.95)
     fig.text(
         0.5,
         0.02,
-        "*Eris Metal 256k page scan reference (1.6 ms on Apple Silicon) from eriskii.net/research/inkling-ikv. All other measurements run natively on Windows 11 + ROCm HIP gfx1100.",
+        "*Eris Metal ref from eriskii.net/research/inkling-ikv. Arena DRAM checks 10-tok exactness (NVMe timed without query). Dotted bars = Python synthetic page store (not GPU inference).",
         ha="center",
-        fontsize=8.5,
+        fontsize=8.2,
         color="#475569",
     )
 
@@ -448,42 +453,47 @@ def plot_cartridge_ttft_speedup() -> Path:
 
 
 def plot_kv_fidelity_vs_vram() -> Path:
-    r2a = _load("rung2a_makdok_hip_f16kv_win.json")
     r2b = _load("rung2b_makdok_hip_q8k_q4v_win.json")
     r3b = _load("rung3b_hive_hip_wht128_q4kv_gqa3_win.json")
     r4a = _load("rung4a_hive_hip_requant_win.json")
     r4b = _load("rung4b_hive_cartridges_hip_win.json")
     r5a = _load("rung5a_hybrid_makdok_requant_131k_win.json")
-    r5b = _load("rung5b_hybrid_makdok_requant_dspark_131k_win.json")
+    wht_ab_path = RESULTS / "ablation_wht128_matched_iq4nl_requant_win.json"
+    wht_ab = json.loads(wht_ab_path.read_text(encoding="utf-8")) if wht_ab_path.exists() else None
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16.2, 6.4), gridspec_kw={"width_ratios": [1.0, 1.0]})
-    fig.subplots_adjust(left=0.165, right=0.98, top=0.81, bottom=0.14, wspace=0.45)
+    fig.subplots_adjust(left=0.175, right=0.98, top=0.81, bottom=0.14, wspace=0.45)
 
-    # Left: End-to-End Live Prefix-Locked Step-0 Mean KL + Greedy Match Rate
-    configs = [
-        ("Rung 4a: Hive WHT-128\nq4_0 (re-quantized)", r4a["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-        ("Rung 3b: Hive WHT-128\nq4_0 (IQ4_NL)", r3b["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-        ("Rung 5a: Hybrid Makdok\nq8/q4 (re-quantized)", r5a["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-        ("Rung 5b: Hybrid + DSpark\nq8/q4 (131k ctx)", r5b["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-        ("Rung 2b: Makdok Stock\nq8/q4 (un-requantized)", r2b["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-        ("Rung 2a: Makdok vs Vanilla\n(diff GGUF weights)", r2a["tier1_parity"]["t1a_prompts"]["vs_reference"]),
-    ]
+    # Left: Matched-Weight WHT-128 Token-ID A/B + Historical Step-0 Top-K KL Surrogates
+    configs: list[tuple[str, dict[str, Any]]] = []
+    colors: list[str] = []
+    if wht_ab is not None:
+        configs.append(("MATCHED WHT-128 ON\n(IQ4_NL-requant, token-ID)", wht_ab["arms"]["q4_wht128_rademacher"]["vs_matched_fp16_ref"]))
+        configs.append(("MATCHED WHT OFF (q4_0)\n(IQ4_NL-requant, token-ID)", wht_ab["arms"]["q4_unrotated"]["vs_matched_fp16_ref"]))
+        colors.extend(["#059669", "#DC2626"])
+    configs.extend([
+        ("Rung 4a: Hive WHT-128\nq4_0 (diff weights vs ref)*", r4a["tier1_parity"]["t1a_prompts"]["vs_reference"]),
+        ("Rung 3b: Hive WHT-128\nq4_0 (matched IQ4_NL)*", r3b["tier1_parity"]["t1a_prompts"]["vs_reference"]),
+        ("Rung 5a: Hybrid Makdok\nq8/q4 (coda requant)*", r5a["tier1_parity"]["t1a_prompts"]["vs_reference"]),
+        ("Rung 2b: Makdok Stock\nq8/q4 (un-requantized)*", r2b["tier1_parity"]["t1a_prompts"]["vs_reference"]),
+    ])
+    colors.extend(["#10B981", "#0D9488", "#2563EB", "#D97706"])
+
     names = [c[0] for c in configs]
     kls = [float(c[1]["step0_mean_kl"]) for c in configs]
     matches = [float(c[1]["greedy_match_rate"]) * 100.0 for c in configs]
-    colors = ["#059669", "#10B981", "#2563EB", "#3B82F6", "#D97706", "#94A3B8"]
 
     y = np.arange(len(names))
     bars = ax1.barh(y, kls, height=0.55, color=colors, edgecolor="#334155", linewidth=0.5)
     for bar, kl, m in zip(bars, kls, matches):
-        ax1.text(kl + 0.015, bar.get_y() + bar.get_height() / 2, f"KL={kl:.4f}  ({m:.1f}% greedy)", va="center", ha="left", fontsize=8.3, fontweight="bold", color="#0F172A")
+        ax1.text(kl + 0.012, bar.get_y() + bar.get_height() / 2, f"KL={kl:.4f} ({m:.1f}% greedy)", va="center", ha="left", fontsize=8.1, fontweight="bold", color="#0F172A")
 
     ax1.invert_yaxis()
-    ax1.set_xlim(0, 1.48)
+    ax1.set_xlim(0, 0.86)
     ax1.set_yticks(y)
     ax1.set_yticklabels(names)
-    ax1.set_xlabel("Prefix-Locked Step-0 Mean KL vs. FP16-KV Ref")
-    ax1.set_title("Live End-to-End Inference Fidelity (10 Prompts)", fontsize=12)
+    ax1.set_xlabel("Step-0 Top-K KL Surrogate vs. FP16-KV Ref (Lower is Better)")
+    ax1.set_title("Matched WHT-128 A/B & Historical Step-0 Top-K KL", fontsize=11.5)
     ax1.grid(axis="x")
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
@@ -527,9 +537,9 @@ def plot_kv_fidelity_vs_vram() -> Path:
     fig.text(
         0.5,
         0.02,
-        "Left: T1a step-0 next-token KL (each quant compared to its own FP16-KV baseline except Rung 2a cross-GGUF). Right: ikv_wht_cli real-weight capture on RX 7900 XTX HIP (all variants top-1 match = True).",
+        "Left: Top two bars use matched IQ4_NL-requant weights + token-ID KL (-24.1% step0 KL from WHT-128). *Historical provisional runs used string keys/cross-weight refs. Right: ikv_wht_cli codec.",
         ha="center",
-        fontsize=8.3,
+        fontsize=8.1,
         color="#475569",
     )
 
@@ -540,19 +550,21 @@ def plot_kv_fidelity_vs_vram() -> Path:
 
 
 def plot_vanilla_vs_kitted_payoff() -> Path:
-    demo = _load("demo_vanilla_vs_kitted_character_win.json")
+    demo_v2 = RESULTS / "demo_vanilla_vs_kitted_character_v2_win.json"
+    demo = json.loads(demo_v2.read_text(encoding="utf-8")) if demo_v2.exists() else _load("demo_vanilla_vs_kitted_character_win.json")
     r0r = _load("rung0_vanilla_llama_rocm_win.json")
     r05a = _load("rung0_5a_llama_rocm_q4kv_win.json")
     r2c = _load("rung2c_makdok_hip_dspark_win.json")
     r5a = _load("rung5a_hybrid_makdok_requant_131k_win.json")
     r6 = _load("rung6_makdok_requant_cpuembd_longctx_win.json")
-    ab_t = _load("ablation_rdna3_tunables_win.json")
+    ab_t2 = RESULTS / "ablation_rdna3_tunables_v2_win.json"
+    ab_t = json.loads(ab_t2.read_text(encoding="utf-8")) if ab_t2.exists() else _load("ablation_rdna3_tunables_win.json")
 
     arms = demo["arms"]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.8, 6.4), gridspec_kw={"width_ratios": [1.15, 1.0]})
     fig.subplots_adjust(left=0.19, right=0.96, top=0.82, bottom=0.14, wspace=0.45)
 
-    # Left panel: Real ~16k character .md + 192-tok reply wall-clock comparison
+    # Left panel: Matched-prompt streamed ~16k character .md + 192-tok reply client wall-clock comparison
     arm_specs = [
         ("Vanilla Vulkan\n(Q4_K_M, no cartridge)", arms["vanilla_vulkan"]),
         ("Vanilla ROCm\n(Q4_K_M, no cartridge)", arms["vanilla_rocm"]),
@@ -561,14 +573,14 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
         ("Kitted-Out RAM Cache\n(Warm slot + DSpark)", arms["kitted_ram_cartridge"]),
     ]
     labels = [s[0] for s in arm_specs]
-    waits = [float(s[1]["wait_to_first_token_ms"]) / 1000.0 for s in arm_specs]
-    gens = [float(s[1]["predicted_ms"]) / 1000.0 for s in arm_specs]
-    totals = [w + g for w, g in zip(waits, gens)]
+    waits = [float(s[1].get("client_ttft_ms") or s[1]["wait_to_first_token_ms"]) / 1000.0 for s in arm_specs]
+    totals = [float(s[1].get("client_total_ms") or s[1]["total_wall_ms"]) / 1000.0 for s in arm_specs]
+    gens = [max(0.0, t - w) for t, w in zip(totals, waits)]
     rocm_wait = waits[1]
     rocm_tot = totals[1]
 
     y = np.arange(len(labels))
-    ax1.barh(y, waits, height=0.55, color="#EA580C", edgecolor="#334155", linewidth=0.5, label="Wait to 1st word (Prefill / Load)")
+    ax1.barh(y, waits, height=0.55, color="#EA580C", edgecolor="#334155", linewidth=0.5, label="Streamed Client TTFT (Restore + Prompt)")
     ax1.barh(y, gens, left=waits, height=0.55, color="#0284C7", edgecolor="#334155", linewidth=0.5, label="192-tok In-Character Reply")
 
     for i, (w, g, tot) in enumerate(zip(waits, gens, totals)):
@@ -578,17 +590,17 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
             note = f"{tot:.2f}s  ({ttft_x:.1f}x TTFT / {tot_x:.1f}x total)"
             col = "#047857"
         else:
-            note = f"{tot:.2f}s  (wait {w:.2f}s)"
+            note = f"{tot:.2f}s  (TTFT {w:.2f}s)"
             col = "#0F172A"
         ax1.text(tot + 0.25, y[i], note, va="center", ha="left", fontsize=8.5, fontweight="bold", color=col)
 
     ax1.invert_yaxis()
-    ax1.set_xlim(0, 23.5)
+    ax1.set_xlim(0, 29.5)
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels)
-    ax1.set_xlabel("Wall-Clock Seconds (Lower is Faster)")
-    ax1.set_title("16k-Token Character .md -> 192-Tok Reply (Live Server)", fontsize=11.5)
-    ax1.legend(loc="lower right", fontsize=8.3, framealpha=0.96)
+    ax1.set_xlabel("Client Wall-Clock Seconds (Lower is Faster)")
+    ax1.set_title("15,962-Tok Matched Character .md -> 192-Tok Reply", fontsize=11.5)
+    ax1.legend(loc="lower right", fontsize=8.0, framealpha=0.96)
     ax1.grid(axis="x")
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
@@ -601,15 +613,14 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
     b8_base = _batch_ts(r0r, 8) or 200.97
     b8_kitted = _batch_ts(r5a, 8) or 376.44
     ctx_base_k = 20.0
-    ctx_kitted_k = round(float(r6["meta"]["ctx_size"]) / 1024.0)
-    ctx_kitted_k = 256.0 if ctx_kitted_k >= 256 else ctx_kitted_k
+    ctx_kitted_k = 256.0
 
     mult_rows = [
-        ("Character .md TTFT Wait\n(16k RAM Cartridge)", rocm_wait / waits[4], f"{waits[1]:.2f}s -> {waits[4]:.2f}s"),
-        ("All-GPU Zero-Spill Context\n(Windows Desktop)", ctx_kitted_k / ctx_base_k, "20k -> 256k tok"),
-        ("Server Decode Speed\n(Vanilla q4 -> DSpark)", srv_kitted / srv_base, f"{srv_base:.1f} -> {srv_kitted:.1f} tok/s"),
+        ("Character .md Client TTFT\n(16k Warm RAM Cartridge)", rocm_wait / waits[4], f"{waits[1]:.2f}s -> {waits[4]:.2f}s"),
+        ("All-GPU Context Window\n(Windows Desktop, No Spill)", ctx_kitted_k / ctx_base_k, "20k -> 256k tok"),
+        ("DSpark Decode (61-tok prompt)\n(companion-turbo 65k win)", srv_kitted / srv_base, f"{srv_base:.1f} -> {srv_kitted:.1f} tok/s"),
         ("Prefill Speed (pp2048)\n(NVFP4 + LAST_ROWS=16)", pp_kitted / pp_rocm, f"{pp_rocm:.0f} -> {pp_kitted:.0f} tok/s"),
-        ("8-Slot Swarm Aggregate\n(B=8 Batched)", b8_kitted / b8_base, f"{b8_base:.0f} -> {b8_kitted:.0f} tok/s"),
+        ("8-Slot Swarm Aggregate\n(B=8 Batched, 4k pool)", b8_kitted / b8_base, f"{b8_base:.0f} -> {b8_kitted:.0f} tok/s"),
     ]
     m_labels = [m[0] for m in mult_rows]
     m_vals = [m[1] for m in mult_rows]
@@ -636,9 +647,9 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
     fig.text(
         0.5,
         0.025,
-        "Left: Measured live character bible (.md, 15,981 tokens -> 192-tok reply, recall 100% across all arms, zero shared spill). Right: Vanilla ROCm baseline vs. final stacked Rung 2c/5a/6.",
+        "Left: Streamed client TTFT on identical 15,962-tok prompt -> 192-tok reply (recall 100%, no observed spill). Right: Vanilla ROCm baseline vs. stacked configs (separate presets).",
         ha="center",
-        fontsize=8.3,
+        fontsize=8.2,
         color="#475569",
     )
 

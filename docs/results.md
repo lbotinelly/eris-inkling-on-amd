@@ -59,7 +59,7 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 | `rung2d_makdok_slot_cartridge_win` | `8k` (7289 tok) | 2667.4 ms (2732.6) | 373.4 ms (80.81 KiB/t) | 115.4 ms (23.1x) | 468.1 ms (5.7x) | `NO` | `PASS/PASS/PASS` |
 | `rung2d_makdok_slot_cartridge_win` | `32k` (28691 tok) | 10057.5 ms (2852.7) | 556.8 ms (30.46 KiB/t) | 118.2 ms (85.1x) | 669.3 ms (15.0x) | `NO` | `PASS/PASS/PASS` |
 
-## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & 3.12M Pool (`rung4b_hive_cartridges_hip_win`)
+## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & Synthetic 3.12M Pool (`rung4b_hive_cartridges_hip_win`)
 
 - **Global `WHT-KV4` footprint:** `8.25 KiB/tok` | **Tiered-SWA:** `26.25 MiB` (vs `160 MiB` FP16)
 - **HIP 2-bit Page Scan (`gfx1100`, `cuda=True`):** `256k = 1.429 ms`, `1M = 5.567 ms` (needle rank `1` at `10/50/90%`)
@@ -72,12 +72,32 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 | `wht_tiered_swa` | 66 | 0.99856 | 0.00509 | `True` |
 | `wht_combined` | 66 | 0.99864 | 0.00513 | `True` |
 
-| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | Exact Match | Needle |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `32k` | 40501 | 29296.1 ms | 190.12 ms | 62.27 ms (470.4x) | 370.33 ms | `True` | `True` |
-| `100k` | 126501 | 129467.9 ms | 423.71 ms | 162.00 ms (799.2x) | 1020.11 ms | `True` | `True` |
+| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | DRAM Exact (`10-tok`) | DRAM Needle | NVMe Queried |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `32k` | 40501 | 29296.1 ms | 190.12 ms | 62.27 ms (470.4x) | 370.33 ms | `True` | `True` | No (v1 harness) |
+| `100k` | 126501 | 129467.9 ms | 423.71 ms | 162.00 ms (799.2x) | 1020.11 ms | `True` | `True` | No (v1 harness) |
 
-- **3.12M Two-Tier Warm Pool (`3,121,472` unique tokens):** Tier-1 DRAM `6655.17 MiB` (12907 pages), Tier-2 NVMe `18493.41 MiB` (35866 pages), Dedup hits `240`, `240k DRAM swap = 1.88 ms`, `100k NVMe swap = 155.4 ms`, `240k NVMe swap = 347.73 ms`, Reconstruction `100.0%`.
+- **Synthetic Two-Tier Page Store Benchmark (`3,121,472` synthetic token positions, buffered I/O, not live GPU model inference):** Tier-1 DRAM `6655.17 MiB` (12907 pages), Tier-2 NVMe `18493.41 MiB` (35866 pages), Dedup hits `240`, `worker DRAM swap (181,056 (worker11) tok) = 1.88 ms`, `100k NVMe swap = 155.4 ms`, `240k NVMe swap = 347.73 ms`, `200`-page sample reconstruction `100.0%`.
+
+## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & Synthetic 3.12M Pool (`rung4b_hive_cartridges_v2_win`)
+
+- **Global `WHT-KV4` footprint:** `8.25 KiB/tok` | **Tiered-SWA:** `26.25 MiB` (vs `160 MiB` FP16)
+- **HIP 2-bit Page Scan (`gfx1100`, `cuda=True`):** `256k = 1.474 ms`, `1M = 5.602 ms` (needle rank `1` at `10/50/90%`)
+
+| Variant | Bytes/vec | Attn Cosine | Output Logit KL | Top-1 Match |
+|---|---:|---:|---:|---:|
+| `q4_0` | 72 | 0.99784 | 0.01604 | `True` |
+| `wht_kv4` | 66 | 0.99856 | 0.00658 | `True` |
+| `wht_kv4_dc` | 66 | 0.99864 | 0.00565 | `True` |
+| `wht_tiered_swa` | 66 | 0.99856 | 0.00509 | `True` |
+| `wht_combined` | 66 | 0.99864 | 0.00513 | `True` |
+
+| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | DRAM Exact (`10-tok`) | DRAM Needle | NVMe Queried |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `32k` | 40501 | 29242.1 ms | 173.86 ms | 61.04 ms (479.1x) | 379.14 ms | `True` | `True` | No (timing only) |
+| `100k` | 126501 | 129371.7 ms | 408.23 ms | 159.17 ms (812.8x) | 1029.30 ms | `True` | `True` | No (timing only) |
+
+- **Synthetic Two-Tier Page Store Benchmark (`3,121,472` synthetic token positions, buffered I/O, not live GPU model inference):** Tier-1 DRAM `6655.17 MiB` (12907 pages), Tier-2 NVMe `18493.41 MiB` (35866 pages), Dedup hits `240`, `worker DRAM swap (180032 tok) = 1.94 ms`, `100k NVMe swap = 228.7 ms`, `240k NVMe swap = 409.5 ms`, `200`-page sample reconstruction `100.0%`.
 
 ## Ablation — Stock `llama.cpp@1d3aad2fd` vs. Ported Hive Patches `0001–0003` (`IQ4_NL`, `gfx1100`)
 
@@ -86,7 +106,20 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 | Stock `1d3aad2fd` (patches disabled) | 1673.32 | 1053.48 | 45.84 | 44.88 |
 | Ported `0001–0003` HIP (`gfx1100`) | **2096.65** | **1795.97** | **65.37** | **63.60** |
 
-## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)
+## Ablation v2 — True `hipGraph` ON (`GGML_CUDA_DISABLE_GRAPHS` Unset) vs. Pipelined (`=1`) on `gfx1100`
+
+*Supersedes historical v1 `GGML_CUDA_DISABLE_GRAPHS=0` check (`LL-09`, `IMP-01`): `ggml-cuda/graph.cuh` disables graphs whenever the env key exists regardless of value.*
+
+| Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |
+|---|---:|---:|---:|---:|---:|
+| Makdok `hipGraph` ON (env unset) | 4214.06 | 104.98 | 101.16 | 97.27 | `104.17 / 266.61 / 365.82` |
+| Makdok Pipelined (`DISABLE_GRAPHS=1`) | 4086.43 | **108.55** (+3.40%) | **101.8** | **98.81** | `103.12 / 267.67 / 363.49` |
+| Hive HIP `hipGraph` ON (unset, live WHT-128) | 2087.22 | 65.74 | **62.65** | **61.01** | — |
+| Hive HIP Pipelined (`DISABLE_GRAPHS=1`, WHT-128) | 2100.7 | **65.8** (+0.09%) | 62.41 | 61.0 | — |
+
+- **`INKLING2_LAST_ROWS=16` vs `0` (v2):** `pp512` `4279.78` -> `4173.78`, `pp2048` `4447.83` -> `4460.26`, `pp4096` `4420.21` -> `4473.75`.
+
+## Historical v1 Tunables Check (Superseded by Ablation v2 — `DISABLE_GRAPHS=0` Confound)
 
 *Root-cause note: see [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100) for Windows WDDM vs. Linux `gfx1031` behavior.*
 
@@ -135,7 +168,36 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 | `blk.17.attn_k.weight` | `4.33` -> **`3.00`** | **+15.48%** | **+15.16%** |
 | `blk.17.attn_v.weight` | `4.63` -> **`3.01`** | **+16.37%** | **+16.25%** |
 
-## Practical Payoff — `~16k` Character `.md` Workflow (`demo_vanilla_vs_kitted_character_win.json`)
+## Matched-Weight WHT-128 ON vs. OFF A/B (`IQ4_NL-requant`, Token-ID Metrics `BEN-01`/`BEN-03`)
+
+*Identical model (`Inkling-2-Mini-IQ4_NL-requant.gguf`), identical reference (`ref_hive_iq4nl_requant_fp16kv.json`), and token-ID top-K KL surrogate (`v2_token_id_topk_surrogate`).*
+
+| Arm | Greedy Match | `step0_mean_kl` | `step0_max_kl` | `T2` Decode (`tok/s`) | Prose `near_dup8` (`exact`) |
+|---|---:|---:|---:|---:|---:|
+| Unrotated `q4_0` KV (WHT OFF) | `195/320` | `0.5122` | `2.3106` | 65.68 | `0 (0)` |
+| Rademacher `WHT-128 q4_0` (`fidelity-hive`) | **`203/320`** | **`0.3886`** | **`1.0796`** | 64.92 | `0 (0)` |
+
+## Populated-Context DSpark Probe (`companion` Preset, `135k` Window, `BEN-05`)
+
+| Probe | Evaluated Tokens | Generated Tokens | Client TTFT | Prefill (`tok/s`) | Decode (`tok/s`) | Needle |
+|---|---:|---:|---:|---:|---:|:---:|
+| `short_61tok` | 61 | 256 | 0.54 s | 118.0 | **167.47** | `—` |
+| `pop_8k` | 7,519 | 256 | 2.63 s | 2966.7 | **104.89** | `PASS` |
+| `pop_32k` | 29,677 | 256 | 10.56 s | 2859.4 | **103.89** | `PASS` |
+| `pop_64k` | 59,199 | 256 | 24.51 s | 2451.7 | **90.95** | `PASS` |
+| `pop_96k` | 88,706 | 256 | 41.88 s | 2143.8 | **81.82** | `PASS` |
+
+## Practical Payoff v2 — Matched-Prompt Streamed `15,962`-Token Character `.md` Workflow (`demo_vanilla_vs_kitted_character_v2_win.json`)
+
+| Arm | Streamed Client TTFT | 192-Tok Reply (`decode`) | Client Total Time | Client TTFT Speedup vs. Vanilla ROCm | In-Character Recall |
+|---|---:|---:|---:|---:|:---:|
+| Vanilla Vulkan (no cartridge) | `10.04 s` | `2.97 s` (`64.4` tok/s) | `13.01 s` | **`1.0x`** | `PASS` |
+| Vanilla ROCm (no cartridge) | `10.35 s` | `2.62 s` (`73.0` tok/s) | `12.97 s` | **`1.0x`** | `PASS` |
+| Kitted-Out Cold (`companion` preset) | `5.83 s` | `2.13 s` (`89.8` tok/s) | `7.95 s` | **`1.8x`** | `PASS` |
+| Kitted-Out NVMe `.bin` Cartridge | `1.34 s` | `2.13 s` (`89.5` tok/s) | `3.47 s` | **`7.7x`** | `PASS` |
+| Kitted-Out Warm RAM Cartridge | `0.62 s` | `1.88 s` (`101.8` tok/s) | `2.50 s` | **`16.6x`** | `PASS` |
+
+## Historical v1 Payoff Demo (`demo_vanilla_vs_kitted_character_win.json`, Q1/Q2 Unmatched Prompts)
 
 | Arm | Wait to 1st Word (`TTFT`) | 192-Tok Reply | Total Wall Time | Wait Speedup vs. Vanilla ROCm | In-Character Recall |
 |---|---:|---:|---:|---:|:---:|
