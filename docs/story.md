@@ -2,9 +2,7 @@
 
 ## 1. Oooh, a shiny new toy!
 
-I wanted to find out what an unusual little model could do on the gaming PC already on my desk. A few experiments later, I was saving a character's backstory, loading it again, and attaching two independently prepared reference cartridges to a fresh conversation. The fast tokens were welcome. Being able to play with what the model remembered was what kept me at the keyboard.
-
-The model is **Inkling-2-Mini**, from [Thinking Machines Lab](https://huggingface.co/thinkingmachines/Inkling-2-Mini). It has `26.4B` total parameters and `3.8B` active parameters, with a useful twist: its middle layers get three turns through the computation. Six opening layers, twelve middle layers used three times, and six closing layers give it 48 passes of depth from 24 layers of weights.
+**Inkling-2-Mini**, from [Thinking Machines Lab](https://huggingface.co/thinkingmachines/Inkling-2-Mini), just hit the shelves. It has `26.4B` total parameters and `3.8B` active parameters, with a useful twist: its middle layers get three turns through the computation. Six opening layers, twelve middle layers used three times, and six closing layers give it 48 passes of depth from 24 layers of weights.
 
 Its attention has a similarly interesting split. Forty passes keep a small recent window of `1,024` tokens; eight global passes can look across the longer context. Those eight use **Zero-RoPE** (`rope_dim = 0`), so their cached keys do not carry rotary position encoding. Only that smaller global part grows with the full context length. The [architecture and benchmark notes](benchmark-spec.md) go into the details.
 
