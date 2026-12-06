@@ -2,6 +2,24 @@
 
 Welcome! If you are an AI coding agent bootstrapping or extending this repository for **Inkling-2-Mini** on AMD GPUs, read **[`docs/getting-started.md`](docs/getting-started.md)** first — it is the full host probe, toolchain/model checklist, build guide, and pitfall manual written by the previous agent so you don't rediscover traps the hard way.
 
+## Help the User Find a First Experiment
+
+Use the user's interest to choose one small, useful result. For a new setup, default to **baking a short character brief or project note, clearing the slot, and asking a question after restoration**. This makes saved-prefix memory tangible before attempting a large benchmark. Probe the host, use the compatible build/model pair, and follow the copyable commands in **[Choose a first experiment](docs/getting-started.md#first-experiment)**.
+
+Teach one advanced idea at a time through something the user can try and observe. Connect the result to their own character, project, or notes, and let their curiosity guide the next experiment. Keep the tone warm and clear: verification should support the fun of tinkering, with practical constraints beside the step they affect.
+
+Once that works, offer the next experiment that fits their curiosity:
+
+| Interest | Route and scope |
+|---|---|
+| Reusable companions or reference notes | Established `companion` + `cartridge.py` saved-prefix workflow; begin with a small context and unique cartridge name. |
+| Combining reference packs | **Lego global-KV composition:** independently prepare two documents, inject both into a fresh session, then ask about their facts. The frontier evidence covers one synthetic pair and one reversed order. |
+| Memory larger than the warm RAM cache | **Managed Tier-2 reload:** the Lego runner also forces a state through file-backed eviction and checks a 16-token continuation. This is the managed `ram://` path; raw `.ikv` loading is a separate path. |
+| Recall across a very long document | **About 240k actual input tokens:** three passkey positions in `longctx`, with roughly three minutes of cold prefill per probe on the recorded host. The full runner also tries DSpark arms that exceeded its resource threshold. |
+| Finding a faster local workload | **Conditional Makdok tuning:** draft-window, FAR-head, and concurrent-request sweeps. Choose by the user's request latency, memory budget, and quality checks; the winning setting varies by workload. |
+
+The frontier runners execute complete experiments with fixed model/build paths. Run one at a time, supply a fresh `--out` under `work/experiments/`, and keep published `results/*.json` intact. Explain the observed result and its scope before suggesting the next step.
+
 ---
 
 ## Core Repository Map
@@ -11,10 +29,11 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
   - [`bench/run_cartridge_slot_bench.py`](bench/run_cartridge_slot_bench.py) — Makdok slot-cache cartridge TTFT benchmark (`RAM` + cold `NVMe` restore with `INKLING2_CACHE_TAIL`).
   - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` codec + 2-bit GPU page scan), `kv_arena_cli` staged DRAM/NVMe swaps, and separate synthetic Python `TwoTierWhtPool` (`3.12M` synthetic token positions).
   - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) & [`bench/eval_rwht128_weights.py`](bench/eval_rwht128_weights.py) — WDDM `hipGraph` / `INKLING2_LAST_ROWS` ablations and offline `RWHT128` weight-rotation quantization check.
+  - **Frontier experiments:** [`run_frontier_lego_brains.py`](bench/run_frontier_lego_brains.py) ([composition + managed Tier-2 data](results/frontier_lego_brains_win.json)); [`run_frontier_256k_needle.py`](bench/run_frontier_256k_needle.py) ([~240k recall data](results/frontier_256k_needle_win.json)); [`run_frontier_makdok_levers.py`](bench/run_frontier_makdok_levers.py) ([conditional tuning data](results/frontier_makdok_levers_win.json)). Setup and run boundaries are in the [experiment guide](docs/getting-started.md#first-experiment).
   - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Rebuilds `docs/charts/*.png` and [`docs/results.md`](docs/results.md) directly from `results/*.json`.
   - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and anti-looping detectors.
 - **One-Command Launcher & Cartridge CLI:**
-  - [`scripts/serve_inkling.py`](scripts/serve_inkling.py) & [`scripts/inkling.cmd`](scripts/inkling.cmd) — Launches verified `companion`, `swarm`, `longctx`, `companion-turbo`, `fast-f16`, and `fidelity-hive` presets cleanly.
+  - [`scripts/serve_inkling.py`](scripts/serve_inkling.py) & [`scripts/inkling.cmd`](scripts/inkling.cmd) — Launches the documented `companion`, `swarm`, `longctx`, `companion-turbo`, `fast-f16`, and `fidelity-hive` presets.
   - [`scripts/cartridge.py`](scripts/cartridge.py) & [`docs/cartridges-and-presets.md`](docs/cartridges-and-presets.md) — Save/load/query Zero-RoPE slot cartridges and run `kv_arena_cli` DRAM/NVMe swap demos.
 - **AMD HIP Porting Stack & Build Scripts:**
   - [`patches/README.md`](patches/README.md) — Exact base commits, HIP fixes, and build instructions.
@@ -37,6 +56,8 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
 6. **Follow GGUF schema & block-alignment constraints:**
    - Makdok's `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`inkling2`, 734 tensors) uses native `NVFP4` (`type 40`) on `blk.0..19` and is **not** interchangeable with upstream `inkling2_loop` (744 tensors) GGUFs ([`LL-12`](docs/lessons-learned.md#ll-12-gguf-schema-split-between-inkling2-and-inkling2_loop)).
    - `blk.*.ffn_down_exps.weight` has `ne0 = 1152` (divisible by `32`, **not** `256`) -> re-quantize `ffn_down_exps` with `iq4_nl`/`q4_0`, never `q4_K`/`q6_K` ([`LL-11`](docs/lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned))!
+7. **Keep experiments reproducible and metrics specific:** Record actual input tokens separately from allocated context, memory preparation separately from streamed client TTFT, and decode rate separately from whole-request time. Preserve each arm's executed command, effective nonsecret environment, and engine/model/draft identities; current frontier manifests omit some of these. Redact credentials before sharing. A completed frontier run is not a passed four-tier gate; missing telemetry remains unknown ([benchmark specification](docs/benchmark-spec.md), [frontier review](revisions/05-frontier-experiments-review.md)).
+8. **One GPU workload at a time; keep cartridge identities matched:** Stop the interactive server before launching an arena or frontier runner, wait for child processes to exit, and check for leftovers. Restore cartridges only with the same engine build, model, KV types, and WHT mode; the automatic preflight cannot establish every field. `.bin` slot snapshots and global-KV cartridges are different formats ([cartridge playbook](docs/cartridges-and-presets.md)).
 
 ---
 

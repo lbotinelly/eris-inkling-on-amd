@@ -6,14 +6,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Read **[`AGENTS.md`](AGENTS.md)**, **[`docs/getting-started.md`](docs/getting-started.md)**, and **[`docs/lessons-learned.md`](docs/lessons-learned.md)** before running builds, downloading GGUFs, or benchmarking. `docs/getting-started.md` is the step-by-step agent bootstrap guide (host probe, installs, model matrix, verification gates, and next research opportunities), and `docs/lessons-learned.md` logs every concrete platform/WDDM/HIP incident (`LL-01`..`LL-17`) with root causes and verified fixes.
 
+## Make the First Result Useful
+
+Follow the user's interest and the **[first-experiment guide](docs/getting-started.md#first-experiment)**. Start a new setup with a short saved-prefix cartridge: bake a character brief or project note, clear the slot, restore, and ask a factual question. Then introduce the relevant frontier: **Lego global-KV composition**, **managed Tier-2 reload**, **~240k-token recall**, or **workload-specific tuning**. The guide links each runner and recorded artifact, with exact commands and prerequisites.
+
+Keep the frontier scope visible: a two-document recall example, a 16-token managed reload check, and three long-input passkeys are useful demonstrations. They do not qualify a new general-purpose preset. The runners execute full experiments, use fixed Windows fixture paths, and overwrite their historical JSON unless given fresh `--out` paths. Follow `AGENTS.md` for measurement boundaries, nonsecret provenance, and cartridge compatibility; use one GPU workload at a time.
+
 ## Quick Commands
 
 ```powershell
-# 0. One-command preset server (`companion`, `swarm`, `longctx`) & cartridge playground
+# 0. Inspect presets, then preview a small first-cartridge setup
 python scripts/serve_inkling.py --list
-python scripts/serve_inkling.py companion
+python scripts/serve_inkling.py companion --ctx 16384 --cache-ram 1024 --dry-run
 python scripts/cartridge.py --help
-# Playbook: docs/cartridges-and-presets.md
+# Launch + bake/restore recipe: docs/getting-started.md#first-experiment
+# Full playbook: docs/cartridges-and-presets.md
 
 # 1. Verify harness unit tests & Markdown tables (no GPU needed)
 python -m unittest discover -s tests -v

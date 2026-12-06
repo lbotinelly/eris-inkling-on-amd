@@ -2,137 +2,183 @@
 
 ## 1. Oooh, a shiny new toy!
 
-Every so often a model has an architecture that invites systems tinkering almost as much as prompting. **Inkling-2-Mini** (Thinking Machines Lab, `26.4B` total / `3.8B` active parameters) fits that bill. Instead of running a plain 48-layer stack top to bottom, it recycles its 12 middle layers (`blk.6..17`) three times per token like a built-in thinking loop, getting 48 passes of depth out of 24 layers of weights (6 Prelude, 12x3 Looped Core, 6 Coda). Across those 48 passes, 40 use Sliding-Window Attention (`1,024`-token ring) and just 8 use Global Attention without rotary position embeddings (**Zero-RoPE**, `rope_dim = 0`), skipping position stamps so long-term memories are not glued to one fixed spot in a prompt.
+I wanted to find out what an unusual little model could do on the gaming PC already on my desk. A few experiments later, I was saving a character's backstory, loading it again, and attaching two independently prepared reference cartridges to a fresh conversation. The fast tokens were welcome. Being able to play with what the model remembered was what kept me at the keyboard.
 
-Two consequences fall right out of that design. First, only 8 of 48 attention passes grow linearly with context length. Most models stamp every cached token with its position, which ties the cache to that exact prompt. Inkling's 8 global passes carry no positional rotation in KV space, making relocation and multi-document composition tempting research targets. Here we test saved-prefix restoration and shared-prefix reuse (keeping the 40 sliding-window passes' recent `1,024`-token tail alongside the global state), so a prefilled document acts like a save-file cartridge you can reload in milliseconds. Arbitrary multi-doc stitching and cross-backend file interchange are not validated by these experiments. Second, looping a `3.8B`-active MoE graph through 48 passes during single-stream (`B=1`) decode triggers thousands of tiny GPU kernel launches per token. After reading [President Goku](https://bsky.app/profile/presidentgoku.bsky.social)'s RTX 3090 Ti thread on CUDA and [Eris](https://bsky.app/profile/eriskii.net)'s work on Metal, I wanted to find out how far my own 24 GB AMD Radeon RX 7900 XTX (`gfx1100`) on Windows 11 could go without sacrificing output quality.
+The model is **Inkling-2-Mini**, from [Thinking Machines Lab](https://huggingface.co/thinkingmachines/Inkling-2-Mini). It has `26.4B` total parameters and `3.8B` active parameters, with a useful twist: its middle layers get three turns through the computation. Six opening layers, twelve middle layers used three times, and six closing layers give it 48 passes of depth from 24 layers of weights.
+
+Its attention has a similarly interesting split. Forty passes keep a small recent window of `1,024` tokens; eight global passes can look across the longer context. Those eight use **Zero-RoPE** (`rope_dim = 0`), so their cached keys do not carry rotary position encoding. Only that smaller global part grows with the full context length. The [architecture and benchmark notes](benchmark-spec.md) go into the details.
+
+That suggested two kinds of tinkering. Could I make all those repeated passes run well on AMD? And could I save useful pieces of the model's computed memory, reload them, perhaps even combine them? A cache still depends on the model and the context that produced it; missing position encoding is an invitation to test composition. The two-cartridge experiment later in this story is the first small result from following that invitation.
+
+After reading [President Goku](https://bsky.app/profile/presidentgoku.bsky.social)'s CUDA work and [Eris](https://bsky.app/profile/eriskii.net)'s Metal experiments, I brought my own machine to the party: a **24 GB Radeon RX 7900 XTX (`gfx1100`), running Windows 11**, with the usual desktop and browser tabs taking their share of memory.
 
 ## 2. Wait, imagine what you could do with this at home
 
-Before getting into patches and flags, think about why this model got my attention on a home desk in the first place. Because Inkling-2-Mini keeps its global KV free of rotary positions and loops a compact active core, it makes room for workflows a cloud API does not offer:
+Before the compiler flags, here was the wish list:
 
-- Swappable companions and reference brains: You could keep a folder of saved character lore, coding guides, or private manuals on your own SSD and snap any of them back into memory like a game cartridge instead of waiting on giant prefills, fast enough for offline voice assistants or multi-character tabletop loops.
-- Shared-brief agent swarms and forked thinking: Several local agents could start from the exact same prefilled project brief without reading it over and over, or fork competing debugging paths from a saved state like temporary Git branches.
-- Attention-native personal memory on NVMe: Instead of stuffing choppy search snippets through text RAG, compressed Zero-RoPE pages could stay privately on your disk, get scored directly on the GPU, and load right into attention.
-- Mixed home GPUs working like Lego bricks: You should not need a matching datacenter rack. On a mixed pile of personal cards, say this 24 GB RX 7900 XTX sitting alongside spare NVIDIA cards like an RTX 3060 Ti and an RTX 3050, the big card could carry heavy context and prefill while the smaller cards run specialist agents or tool calls.
+- **A shelf of characters and reference packs.** Give a companion a backstory, save the prepared state, and return to it later. Keep a workshop manual or a campaign setting beside it.
+- **Conversations with more than one prepared memory.** Load a harbor dossier and an engineering handbook, then ask about both. Eventually, try questions that require the two to work together.
+- **Several agents starting from the same brief.** Prepare a project once, then explore different debugging or planning paths from that starting point.
+- **Memory that can move between GPU, RAM, and storage.** Keep the expensive work of reading a document available when the next conversation needs it.
 
-Best of all, it would live on your own machine, with full control and no outside vendor in the middle. That was the wish list. (Spoiler: by the end, a character with a 16k-token backstory starts answering in about 0.6 seconds instead of ten.) Here is what happened once I started tuning the RX 7900 XTX.
+The work below gets several of those ideas onto the bench. By the end, a character with a roughly 16k-token prompt starts answering in about **0.6 seconds instead of ten**, and a fresh session recalls facts from two separately prepared cartridges. There are also some useful failures, because a new knob is much more interesting when you can tell what it actually changed.
 
 > **Want to try this with your coding agent?** Open [the repository](https://github.com/lbotinelly/inkling-SoG-ROCm) in your coding agent and ask:
 >
 > “Read [`AGENTS.md`](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/AGENTS.md) and [`docs/getting-started.md`](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/docs/getting-started.md). Inspect my machine, choose a conservative supported path, and help me get a first character cartridge working. Consult the lessons learned as you go, and tell me what you verified.”
 
-(If you want raw tables, JSON numbers, or the one-command launcher right away, jump to [`docs/results.md`](results.md) or [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). Want to follow along on your own card? You need Makdok's fork built with the ROCm HIP SDK, `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`15.31 GiB`, also used as the input you re-quantize into `h6-lbf16-requant.gguf` for `companion` and `longctx`) plus the `384 MiB` DSpark drafter, and, if your card is not a 24 GB RDNA3, the [VRAM tier table](getting-started.md#2-vram-tier-playbook-windows-wddm-vs-linux-rocm). Every preset exposes an OpenAI-compatible endpoint, so SillyTavern, Open WebUI, or any OpenAI client can talk to it.)
+The [first-experiment guide](getting-started.md#first-experiment) starts with a small saved brief, then offers the larger experiments. The launcher exposes an OpenAI-compatible endpoint for clients such as SillyTavern or Open WebUI. Compatible engine builds and GGUFs come first; the [bootstrap guide](getting-started.md) and [pinned build recipes](../patches/README.md) give the agent that map.
 
 ## 3. First, build a lie detector (Windows WDDM will lie to you)
 
-Before playing with kernels, I built a 4-tier verification gate ([`bench/run_baseline.py`](../bench/run_baseline.py)), and the very first reality check about Windows desktop benchmarking hit me in the face. My daily-use Desktop Windows holds `~3.8 to 5.1 GiB` of the 24 GB VRAM for the compositor and browser tabs, leaving `~19 to 20.5 GiB` usable. Worse, when Windows WDDM runs out of dedicated GDDR6, it does not crash. It pages allocations over PCIe into Shared System Memory and keeps printing tokens at `2 tok/s` instead of `80 tok/s`.
+Before changing kernels, I wanted four answers: did the model still behave sensibly, find the buried fact, finish a paragraph without looping, and stay inside a workable memory budget?
 
-Every optimization had to clear all four tiers together before I would count it:
+Windows made the last question important almost immediately. My desktop occupied roughly `3.8 to 5.1 GiB` of the card before inference started. When a large run exceeded the available dedicated memory, it kept going through shared system memory over PCIe. A model that had been comfortably conversational could sink to about `2 tok/s`. The process was alive; the conversation was going to take a while. The [incident log](lessons-learned.md) records the measurements and fixes.
 
-1. Parity and KL (`T1a`): Checking 32-step greedy sequences against an FP16-KV reference quickly taught me [`LL-14`](lessons-learned.md#ll-14-judge-quantization-fidelity-with-prefix-locked-step0_mean_kl). Once a run picks `"The"` instead of `"A"` around token 14, naive KL compares two different sentences and screams `10+` nats even when the answer is spotless, so I gate on greedy match rate and prefix-locked `step0_mean_kl`.
-2. Long-range recall (`T1b`): Needle-in-a-haystack checks at 10%, 50%, and 90% document depth out to `128k`.
-3. Prose anti-looping (`T1c`): Generating `1,024` tokens of free prose and counting exact (`exact_dup8`) and near-duplicate (`near_dup8`) 8-word shingles, catching the classic looped-MoE meltdown where a quantization bug turns an articulate model into a polite broken record.
-4. Windows memory counters (`T3`): Polling Dedicated Usage and Shared GPU Memory Delta via `typeperf` during every run so any silent PCIe spill shows up in the JSON.
+The [benchmark harness](../bench/run_baseline.py) gives each experiment a few familiar tests:
 
-I logged every configuration as a rung on a ladder so each number can be traced to its JSON in `results/`. Rung 0 is stock `llama.cpp`, Rung 1 is a second engine for cross-checks, Rung 2 is Makdok's fork, Rungs 3 and 4 are my HIP port of the Hive patches, and Rungs 5 and 6 are the combined long-context stack (half-steps like `0.5a` are stock builds with one extra knob). Depth sweeps are single runs on AMD driver `32.0.32029.2010`, and [`benchmark-spec.md`](benchmark-spec.md) has the full method.
+1. **Compare the next-token behavior.** Ten short prompts run against a weight-matched FP16-KV reference. Token IDs matter here, including special tokens that display as empty strings. The main diagnostic compares the first prediction at the same prefix; once two generated sentences diverge, comparing their later probabilities answers a different question.
+2. **Hide a fact and ask for it back.** A passkey goes at a known position in a long input. Can the model retrieve it?
+3. **Let it talk for a while.** A 1,024-token prose request and repetition checks can expose trouble a short answer misses.
+4. **Watch the memory counters.** Record dedicated and shared GPU memory, and leave unavailable observations unknown.
 
-Even the Rung 0 baseline showed how much backend choice matters on a 48-pass MoE: Vulkan prefilled at `58.86 tok/s`, whereas vanilla ROCm/HIP hit `2,408.48 tok/s` (`41x` faster right away) and decoded at `82.19 tok/s` (`B=1`), though FP16 KV ran out of room around `20k` context.
+These checks are the route from an interesting setting to a configuration I can recommend. The newer **frontier probes** later in the story are smaller experiments with explicitly limited checks; they are still candidates for that fuller process.
 
-![Decode Throughput Ladder](charts/decode_ladder.png)
+Each historical configuration is a rung in the [results table](results.md): stock engines first, then Makdok, the Hive HIP port, and the combined long-context work. Older string-key fidelity scores are marked provisional. Depth sweeps are single runs on AMD driver `32.0.32029.2010`, so small differences deserve a light touch. The [specification](benchmark-spec.md) has the full method.
+
+The first large effect was easy to see. On the recorded baseline, Vulkan prefilled at `58.86 tok/s`, while ROCm/HIP reached `2,408.48 tok/s` and decoded at `82.19 tok/s`. FP16 KV still limited the practical window to around `20k`. There was plenty left to play with.
 
 ## 4. Two flavors of wizardry: raw RDNA3 speed vs. surgical 4-bit KV
 
-Okay, baselines are on the board. Where do you go from 82 tok/s? Two community branches were chasing completely different sides of the same problem on `gfx1100`.
-
 ### Track A: Makdok makes the 7900 XTX fly
 
-[`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd) targets RDNA3 directly with native `NVFP4` (`type 40`) FP16 WMMA kernels, far-banded attention (`INKLING2_FAR_Q8_HEADS=2`), tail caching (`INKLING2_CACHE_TAIL=2048`), and `INKLING2_LAST_ROWS=16` during prefill. Prefill jumped to `4,435.64 tok/s` in the best tuning run (`pp2048`, `77x` faster than Vulkan's `57.49`; one single-pass `pp2048` in the main table logged `2,243.83`, while `pp512` and `pp4096` held `4,216` and `3,916`), `B=1` FP16 decode hit `111.18 tok/s`, and `B=8` batching hit `375.76 tok/s` aggregate.
+[Makdok's Inkling fork](https://github.com/Makdok/llama.cpp-inkling2-amd) gave RDNA3 a much better route through the model: native `NVFP4` handling, FP16 WMMA kernels, fused work, and attention paths chosen for the card. In the [recorded ladder](results.md), FP16-KV decode reached `111.18 tok/s`, and the eight-stream batched benchmark reached `375.76 tok/s` aggregate.
 
-Then came speculative decoding. Makdok's small DSpark drafter (`dspark-Inkling-2-Mini-Q8_0_Old.gguf`) guesses a few tokens ahead and the big model verifies them in one pass, keeping only exact matches. Paired with `--backend-sampling`, it pushed server decode to `173.97 tok/s` on a short 61-token prompt inside a `64k` window (`190/320` string-key greedy parity against Makdok's FP16 reference). In populated-context probes (`companion`, `135k` window), DSpark decoded `104.89 tok/s` at `7.5k` actual tokens, `103.89 tok/s` at `29.7k`, `90.95 tok/s` at `59.2k`, and `81.82 tok/s` at `88.7k` with `4/4` needles passing. On top of that, checking `graph.cuh` after the first pass turned up a funny `llama.cpp` trap: setting `GGML_CUDA_DISABLE_GRAPHS="0"` still disabled HIP graphs because `getenv(...) != nullptr` checks existence rather than `"0"`. Rerunning with the variable removed (`ablation_rdna3_tunables_v2_win.json`) confirmed Makdok single-stream decode still prefers pipelined execution (`108.55` vs `104.98 tok/s`), while true graphs edge out `B=8` batching (`365.82` vs `363.49`).
+Prefill, the work of reading the prompt before answering, also became a worthwhile knob. A tuned 2,048-token prefill run reached `4,460.26 tok/s` in the [corrected ablation](../results/ablation_rdna3_tunables_v2_win.json). Faster prefill is what makes a long character sheet or project brief less of a wait.
 
-Wait, was `llama.cpp` even the right engine? As a cross-check from a second engine (`Rung 1`), I ran [`jakemannix/erisinky`](https://github.com/jakemannix/erisinky/tree/multi-backend) as an external HIP subprocess. It passed `12/12` `gpu-selftest` and `39/39` haiku parity cleanly at `26.2 tok/s` decode (the better of its two HIP modes), while confirming that Makdok's WMMA and fused graph hold a wide lead on 24 GB Windows.
+Then came **speculative decoding**. A small DSpark model drafts several tokens, and the larger model checks the proposal. Accepted drafts let the system advance by several tokens after a verification pass. The experiment is whether that shared checking costs less than producing each token through the larger model alone.
 
-### Track B: Porting President Goku's CUDA stack to HIP
+The historical [Rung 2c](../results/rung2c_makdok_hip_dspark_win.json) reached `173.97 tok/s` on a **61-token prompt**, with original `UD-Q4_K_M` weights and a draft maximum of 3. The current `companion-turbo` preset is related, but uses different weight/draft settings. For the `companion` configuration, [populated-context probes](../results/probe_dspark_populated_ctx_win.json) give a more useful sense of the curve: about `105 tok/s` at `7.5k` actual input tokens, `104` at `29.7k`, `91` at `59.2k`, and `82` at `88.7k`, with all four needle checks passing.
 
-At the same time, [President Goku](https://bsky.app/profile/presidentgoku.bsky.social) ([`godspede/construct-llama-hive`](https://github.com/godspede/construct-llama-hive)) published CUDA graph coalescing, 10 Inkling fusions (`0003`), live Rademacher-signed 128-point Walsh-Hadamard KV rotation (`0004`), and `fattn-vec` GQA-3 (`0005`). Spinning KV vectors through that fast sign-flipped Walsh-Hadamard matrix smears spiky outlier channels evenly across dimensions so 4-bit quantization stops flattening the peaks that matter. Porting patches `0001` through `0005` onto `ggml-org/llama.cpp@1d3aad2fd` ([`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch)) turned into a funny sanity check: early builds compiled on the first try, printed tokens, and happily bypassed half the fast paths because CUDA assumptions were hiding in three spots:
+![Decode throughput across the recorded configurations](charts/decode_ladder.png)
 
-1. ROCm 7.2.1's `amd_warp_sync_functions.h` requires 64-bit warp masks (`sizeof(MaskT) == 8`) even though RDNA3 `gfx1100` runs Wave32, rejecting CUDA's `0xffffffff`. Switching to `ggml_cuda_shfl_xor(..., 32)` and `ggml_cuda_all(...)` made it compile portably ([`LL-06`](lessons-learned.md#ll-06-rocm-721-requires-64-bit-warp-masks-on-wave32)).
-2. `inkling2_cuda_fa_rel_available()` originally looked up `"CUDA"` exclusively, skipping fused relative-position FlashAttention on `"ROCm"` ([`LL-07`](lessons-learned.md#ll-07-silent-hip-fallbacks-when-porting-cuda-patches-0003-to-0005)).
-3. Patch `0005` placed GQA-3 (`ncols2=3` for `D=128`) strictly inside `if (turing_mma_available(cc))`. Mirroring that routing to `amd_wmma_available` let 4-bit `q4_0` KV with Rademacher `WHT-128` decode at `64.17 tok/s` (`Rung 3b`), right next to the same build's `65.50` with FP16 KV.
+Even the switches had something to teach me. `GGML_CUDA_DISABLE_GRAPHS="0"` still disables graphs because the engine checks whether the variable exists. A [corrected comparison](../results/ablation_rdna3_tunables_v2_win.json), removing it for the ON arm, recorded `108.55` versus `104.98 tok/s` in favor of graphs-off single-stream decode, while graphs-on was slightly ahead in the eight-stream benchmark. That is a useful reminder to inspect the setting a process received.
 
-Once the fallbacks were fixed, patches `0001` to `0003` alone decoded `+42.6%` faster than stock `1d3aad2fd` (`45.84 -> 65.37 tok/s`, GQA-3 off in both arms). On 4-bit KV fidelity, an external review later caught a subtle metric bug in my first `bench/metrics.py` pass: special tokens whose surface text decoded as `""` could collide when keyed by string instead of token ID, and my `Rung 4a` comparison mixed weights against `Rung 3b`'s `IQ4_NL` reference (`0.2246` `step0_mean_kl` includes both weight and KV shifts). Rerunning a matched-weight A/B on identical `IQ4_NL-requant` weights with token-ID top-K KL metrics (`ablation_wht128_matched_iq4nl_requant_win.json`) gave the clean signal: turning Rademacher `WHT-128` on (`fidelity-hive`) cut `step0_mean_kl` by `-24.1%` (`0.5122 -> 0.3886`), cut worst-case `step0_max_kl` by `-53.3%` (`2.3106 -> 1.0796`), and raised greedy parity from `195/320` to `203/320`, with `0` prose loops in both arms.
+I also tried [Jake Mannix's `erisinky` branch](https://github.com/jakemannix/erisinky/tree/multi-backend) as a second engine. Its Windows HIP run passed the recorded self-tests and haiku checks at `26.2 tok/s`. Having another implementation to compare was useful even when it did not lead this particular speed chart.
 
-![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)
+### Track B: Turn the vectors before squeezing them
+
+What if the values in a cache vector were arranged more evenly before quantization? A few large channels can be awkward for a coarse grid. An orthogonal rotation spreads their influence across coordinates, giving the quantizer a less lopsided job.
+
+That is the attraction of Goku's **Rademacher-signed, 128-point Walsh-Hadamard rotation**, or `WHT-128`, in [construct-llama-hive](https://github.com/godspede/construct-llama-hive). Its live KV work sits alongside CUDA fusions and attention optimizations. I ported that stack to HIP so the same ideas could get a turn on the XTX.
+
+The port had three memorable catches. Wave32 code still needed **64-bit shuffle masks** in this ROCm SDK. An availability check recognized `CUDA` but overlooked `ROCm`. And a fast attention branch was hidden behind a hardware condition that never selected the AMD route. Early builds compiled and produced text while skipping work I thought I had enabled. The [HIP patch](../patches/construct-llama-hive-hip-gfx1100.patch) and [LL-06/LL-07 notes](lessons-learned.md) preserve the details for the next agent.
+
+Once those paths were working, the recorded `0001` through `0003` comparison improved decode from `45.84` to `65.37 tok/s`, with GQA-3 off in both arms. The WHT question needed its own controlled comparison. A review caught empty-string token collisions in the first metric implementation and a comparison that changed both weights and KV configuration. I kept those old runs as history and repeated the relevant test.
+
+On **identical `IQ4_NL-requant` weights**, the [new token-ID comparison](../results/ablation_wht128_matched_iq4nl_requant_win.json) brought the next-token probabilities closer to the FP16-cache reference. Step-zero top-K KL, a measure of that difference, fell from **`0.5122` without rotation to `0.3886` with WHT/Rademacher**, a `24.1%` reduction. Greedy agreement moved from `195/320` to `203/320`. This is a diagnostic across ten short prompts, with the full traces saved; broader long-context quality is another experiment.
+
+![Matched live-KV comparison and separate offline cartridge-codec results](charts/kv_fidelity_vs_vram.png)
+
+This is one of my favorite kinds of knob: keep the model fixed, change how its cache is represented, and inspect what survives the squeeze.
 
 ## 5. Smashing through the 131k wall all the way to 256k
 
-Then came the cliff. Un-requantized Makdok (`15.31 GiB` GGUF) cruised through `64k` at `87.50 tok/s`, crossed `131k`, and fell straight into PCIe paging at `2.03 tok/s` (`+1,797 MiB` Shared Memory spill, [`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench)). Could I claw back enough VRAM without giving up Makdok's `NVFP4` speed? Three fixes pushed it all the way to `256k`, one borrowed straight from Orual and two I worked out on top of community tools:
+The original `15.31 GiB` Makdok GGUF ran at `87.50 tok/s` at `64k`, but a `131k` run fell to `2.03 tok/s` with roughly `1.8 GiB` of additional shared GPU memory. I started looking for memory I could shrink, move, or stop allocating in the first place.
 
-1. Shrinking only the single-pass coda (`Rung 5a` / `5b`): Makdok keeps `blk.0..19` in native `NVFP4`, while the last 4 of the 6 coda layers (`blk.20..23`) sat in heavier `Q5_K`/`Q8_0`. Since the 12 core layers (`blk.6..17`) pay rent 3 times per token, I left them alone and put those 4 single-pass layers at the exit door on a diet instead using my HIP port of Goku's streaming `gguf_stream_requant_multi`. After hitting an alignment assert because `ffn_down_exps` has `ne0 = 1152` (32-aligned, not 256-aligned; use `iq4_nl`, [`LL-11`](lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned)), that step reclaimed `1,078.97 MiB` (`1.054 GiB`) without touching any `NVFP4` layer. Decode at `131k` jumped `2.03 -> 72.85 tok/s` (`35.9x`), staying zero-spill through `160k` (`71.51 tok/s`), while `Rung 5b` (`135k` DSpark window) hit `169.16 tok/s` on a `61`-token prompt (`104.89 -> 81.82 tok/s` populated from `7.5k` to `88.7k`).
-2. Mapping `token_embd.weight=CPU` ([`LL-05`](lessons-learned.md#ll-05-host-mapped-token_embd-cpu-offload-frees-362-mib-at-zero-speed-cost)): Reading [Orual](https://bsky.app/profile/nonbinary.computer)'s [`orual/inkspren`](https://github.com/orual/inkspren) pointed me to `-ot token_embd.weight=CPU`. Because decode only pulls one `2,304`-dim embedding row per token over PCIe, offloading it freed `~362 MiB` VRAM with almost zero latency impact (`3,933` vs. `3,893 tok/s` `pp512`, `94.05` vs. `91.84` at `16k`) and unchanged `0.2744` `step0_mean_kl`.
-3. Fixing the `-ub 1024` WDDM scratch spill ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)): One flag separated a PCIe meltdown from a 24 GB fit. My first full `256k` (`d=262,144`) run spilled `+2.28 GiB` into Shared Memory because `-ub 1024` doubled the compute scratch buffer past our active desktop margin. Dropping to `-ub 512` on the full stack (`Rung 6`: re-quantized coda, CPU `token_embd`, and `-ub 512` together) pulled `256k` back inside GDDR6 at `55.53 tok/s` with browser tabs still open (`delta_shared_gpu_mem_mib = 170.48 MiB`), `12/12` needle recall from `8k` to `128k` (needles at `256k` are still on my to-do list), and `0` repetition loops. Along the way, [`LL-04`](lessons-learned.md#ll-04-llama-bench-warmup-pass-doubles-long-context-probe-time) taught me to pass `--no-warmup` on `176k` to `256k` probes so a duplicate warmup prefill does not look like a spill timeout.
+Three changes addressed three different budgets:
 
-![Context Depth Scaling](charts/context_depth_curve.png)
+1. **Shrink some stored weights.** Goku's streaming re-quantizer let me reduce the four final coda layers and the embedding table while keeping Makdok's native `NVFP4` layers intact. Those final layers run once per token; the middle twelve run three times. The change reclaimed about **1.05 GiB**. One alignment trap mattered: the down-projection dimension is `1152`, which works with 32-element quantization blocks but not 256-element K-quant blocks. The [recipe](../patches/README.md) and [LL-11](lessons-learned.md) identify the compatible choices.
+2. **Move a small piece of work.** Orual's [inkspren experiments](https://github.com/orual/inkspren) suggested host-mapping `token_embd.weight` with `-ot token_embd.weight=CPU`. The recorded comparison freed roughly **362 MiB** with little change in decode speed. Most inference remained on the GPU, with this embedding table on the CPU side.
+3. **Reduce temporary working space.** At `262,144` depth, changing the microbatch from `-ub 1024` to `-ub 512` avoided the large scratch-memory spill. The combined [Rung 6 result](results.md) recorded **`55.53 tok/s`**, with shared-memory growth of about `170 MiB` rather than the earlier multi-gigabyte cliff.
 
-## 6. When the lie detector saved me from myself (plus a check on `RWHT128`)
+The distinction between fitting a sequence and finding something inside it became the next experiment. The [new recall probe](../results/frontier_256k_needle_win.json) calibrated its input through the tokenizer and recovered passkeys at 10%, 50%, and 90% of approximately **240,000 actual input tokens**. All three passed; subsequent decode ran at `58.30 to 60.13 tok/s`. Cold prefill took about **186 seconds** each.
 
-When [`@iskamag.com`](https://bsky.app/profile/iskamag.com) shared encouraging results on Bluesky from dropping KV on 10 SWA layers (`93/94` argmax kept with a specific choice of layers), I wired a simpler opt-in `INKLING2_SWA_DROP_N=10` toggle into Makdok that drops the first 10 SWA slots, to check the idea locally ([`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping)). On microbenchmarks it looked tempting: `tg128 @ 4k` climbed from `90.86` to `99.95 tok/s` and `8k` needle recall still passed `3/3`. If I had stopped at a speed chart and an `8k` needle check, I could have posted a spicy benchmark and accidentally shipped a model that gets stuck repeating itself mid-essay. Under `T1a` and `T1c`, greedy parity collapsed (`136/320 -> 28/320`), `step0_mean_kl` jumped `0.274 -> 7.947`, and `1,024`-token prose broke into `106` `near_dup8` repetition loops (compared to `0` baseline). I reverted the toggle right away. That rules out my unselective early-SWA version, not Iska's: picking the right late-pass layers, or calibrating, is the part that matters.
+So there are two results to keep straight: a `262,144`-token capacity/throughput run, and three retrieval tests around `240k` actual input tokens. The latter extends the earlier recall checks considerably. It also makes the appeal of saved state obvious: after spending three minutes reading a large input, I would like to keep that work.
 
-Not every new idea broke, though. After reading Zack Frank's Dec 6 [`inkling-llama-hive`](https://github.com/godspede/inkling-llama-hive) update (`169.0 tok/s` with `LoopQ6K-DownQ51-Core-RWHT128`, constant `O(1)` `DFlash2-Mix`, and `MFlashKV v2`), I wanted to test whether `D H_128 D` rotation tamed Inkling's weights, so I wrote [`bench/eval_rwht128_weights.py`](../bench/eval_rwht128_weights.py) and ran it against 8 Looped-Core (`blk.6..17`) `Q8_0` matrices from `Inkling-2-Mini-IQ4_NL.gguf`. Rotating those blocks flattened spiky outlier weights back toward a smooth bell curve (`3.0` Gaussian kurtosis, with `blk.11.attn_output` dropping `5.24 -> 3.36` and `blk.17.attn_v` `4.63 -> 3.01`), cutting block-32 quantization MSE by up to `16.37%` (`9.62%` mean across all 8). That is an offline result for now: none of the presets use rotated weights yet, so wiring `RWHT128` into a live build is next on the bench.
+![Historical context-depth performance; the separate frontier probe adds approximately 240k-token retrieval](charts/context_depth_curve.png)
+
+I tried DSpark near that limit too. Its two windowed runs found the passkey, but decoded at only `13 to 14 tok/s` and exceeded the experiment's shared-memory threshold. Prompt and output lengths differed from the ordinary long-context tests, so this does not isolate a single cause. For now, the non-speculative `longctx` path supplies the stronger result near the card's capacity ceiling.
+
+## 6. When the lie detector saved me from myself
+
+Some experiments are useful because you decide not to keep them.
+
+After [Iska](https://bsky.app/profile/iskamag.com) reported encouraging results from dropping KV on selected SWA layers, I tried a simpler version that dropped the first ten. A short microbenchmark improved from `90.86` to `99.95 tok/s`, and a small needle test passed. Then the long prose test accumulated **106 near-duplicate matches** and started looping. The [failure record](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping) belongs beside the successful experiments. My unselective early-layer drop failed; Iska's chosen-layer approach remained a separate idea.
+
+The newer [Makdok lever probes](../results/frontier_makdok_levers_win.json) give a gentler version of the same lesson: a setting can be good for one conversation and inconvenient for another.
+
+- **How much should the drafter remember?** At `88,691` input tokens, a `4,096`-token draft window changed measured decode from `37.04` to `67.83 tok/s` and the whole request from `53.80` to `46.76 seconds`. At `29,662` tokens, the same setting slowed decode from `105.72` to `90.55`. A `16,384` draft window actually gave the shortest whole-request time in the longer test.
+- **Where should extra memory help?** Raising `INKLING2_FAR_Q8_HEADS` from 2 to 8 shortened cold requests at `88.7k` and `110.9k` by about `10 to 11%`, at a cost of roughly `314 MiB`. Prefill improved in both cases; decode improved at `88.7k` but slowed at `110.9k`.
+- **What happens when eight requests arrive together?** A hybrid DSpark experiment completed eight concurrent HTTP requests at `218.72` aggregate generated tok/s with graphs on, versus `187.98` with them off. Graphs were slower at the lower tested concurrency levels. This includes HTTP request processing and mixed answer lengths, so its numbers belong to a different workload from the earlier batched microbenchmark.
+
+The draft-window and FAR-head sweeps retained all 14 tested needles, but their output hashes changed and they have not completed the matched-fidelity and prose checks needed for a new default. These are single-pass frontier observations. I like having a reason to choose a knob: a short chat, a long cold document, and a queue of requests ask different things of the card.
+
+There is another experiment waiting on the bench: rotating **weights**, not just KV. An [offline `RWHT128` check](../bench/eval_rwht128_weights.py), inspired by Goku's later [Hive work](https://github.com/godspede/inkling-llama-hive), reduced block-32 quantization error by `9.62%` on average across eight tested matrices. The presets do not use those rotated weights yet. That gives the next live experiment a concrete question to answer.
 
 ## 7. Blow into the cartridge and hit play
 
-Once a long document is prefilled into Inkling's 8 Zero-RoPE global layers, you do not have to throw that work away between chats or restarts. `llama-server`'s slot save and restore, paired with Makdok's tail cache (`INKLING2_CACHE_TAIL=2048`), turns a `10.06 s` cold `32k` (`28,691`-token) prefill into a `118.2 ms` (`85.1x`) RAM restore or a `669.3 ms` (`15.0x`) NVMe `.bin` load. Restored slots answered every needle question correctly, though their continuations were not token-for-token identical to the cold run. Using pageable host DRAM behind a `256 MiB` pinned DMA ring ([`LL-03`](lessons-learned.md#ll-03-wddm-pinned-host-memory-trap-e55) explains why large pinned buffers hurt on Windows WDDM), my HIP port of `kv_arena_cli` restored `100k` (`126,501` tokens) from DRAM in `159.17 ms` (`812.8x` vs. a `129.37 s` cold prefill on the Hive HIP build) with an exact 10-token continuation, and loaded NVMe snapshots in `1,029.30 ms` (timing only; querying raw disk loads hits an upstream `kv_arena_cli` scratch-copy bug when logits are uncached). Separately, a synthetic Python `TwoTierWhtPool` storage benchmark indexed `3.12M` (`3,121,472`) token positions across DRAM and buffered NVMe (`100%` byte reconstruction across a 200-page sample, not live GPU inference), while `ikv_wht_cli` ran a native HIP 2-bit page scan over `256k` tokens in `1.474 ms` (`1M` in `5.602 ms`).
+<a id="8-so-was-all-this-tinkering-worth-it"></a>
 
-![Cartridge TTFT & Page Scan](charts/cartridge_ttft_speedup.png)
+Meet **Kaelen Vance, lantern-warden of Oakhaven**. He has a favorite quiet tavern, the Copper Astrolabe, and an oath to keep the harbor beacon lit until the third tide. I gave him a long Markdown character sheet and asked him to answer in character. Then I wanted to return to that prepared backstory without making the model read it from the beginning again.
 
-Nobody wants to paste 18 CLI flags just to test a cartridge, so [`scripts/serve_inkling.py`](../scripts/serve_inkling.py) and [`scripts/cartridge.py`](../scripts/cartridge.py) bundle the verified stacks and cartridge workflows into simple commands:
+A KV cache stores computations from earlier tokens that attention can reuse. A compatible saved snapshot lets you resume that state. Ordinary models can reuse saved prefixes too; Inkling's global attention layout makes additional experiments with separately prepared memory especially interesting.
 
-```powershell
-# 1. Start a verified stack with Llama Chat + OpenAI API (http://127.0.0.1:8080/v1)
-python scripts/serve_inkling.py companion --dry-run   # preview the exact flags first
-python scripts/serve_inkling.py companion        # 135k window; ~169 tok/s (61-tok) / 105->82 tok/s populated
-python scripts/serve_inkling.py swarm            # 8 parallel slots, ~362-376 tok/s aggregate
-python scripts/serve_inkling.py longctx          # 256k all-GPU zero-spill (needs the re-quantized GGUF from Section 5)
+In the [matched character demonstration](../results/demo_vanilla_vs_kitted_character_v2_win.json), every arm received the same **15,962-token prompt** and a **192-token response budget**:
 
-# 2. Bake a document into a reusable Zero-RoPE KV cartridge and query it cleanly
-python scripts/cartridge.py bake --name lessons --file docs/lessons-learned.md
-python scripts/cartridge.py ask  --name lessons --question "Why did Rung 6 spill with -ub 1024?"
+| Route | Time to first content | Completed response |
+|---|---:|---:|
+| Vanilla ROCm, cold prompt | `10.35 s` | `12.97 s` |
+| Kitted companion, cold prompt | `5.83 s` | `7.95 s` |
+| Kitted companion, warm RAM slot | **`0.62 s`** | **`2.50 s`** |
+| Kitted companion, saved `.bin` file | `1.34 s` estimate | `3.47 s` estimate |
 
-# 3. Or run the native HIP kv_arena_cli staged DRAM/NVMe swap demo (stop server first)
-python scripts/cartridge.py arena-demo --tokens 4000
-```
+All arms recalled the tavern and oath. The warm-RAM result is directly timed at the streaming client, a `16.6x` reduction in the wait for first content versus vanilla ROCm. The archived file-restoration estimates add the server's restore duration to client stream timing; they omit restore-request overhead, and OS file caching may help. The current runner measures client elapsed time for both phases. The warm slot was the part I wanted for everyday use: Kaelen could pick up the conversation almost immediately.
 
-## 8. So... was all this tinkering worth it?
+![Character response timings, with archived NVMe estimates labeled separately](charts/vanilla_vs_kitted_payoff.png)
 
-Looking back at where this started, a regular Windows 11 gaming PC with a single RX 7900 XTX went from `57.49 tok/s` Vulkan `pp2048` prefill and a `20k` FP16 ceiling to the list below. Each line comes from its own preset, so they do not all happen at once:
+### What exactly goes on the shelf?
 
-- Prefill: `4,435.64 tok/s` at `pp2048` (`fast-f16`).
-- Speculative decode: historical [`Rung 2c`](../results/rung2c_makdok_hip_dspark_win.json) (`UD-Q4_K_M`, `draft-n-max 3`, `65k` window) hit `173.97 tok/s` on a `61`-token prompt (related to the `companion-turbo` preset), and `companion` (`h6-lbf16-requant`, `135k` window) hit `169.16 tok/s` on a `61`-token prompt, settling to `104.89 tok/s` at `7.5k` filled tokens, `103.89` at `29.7k`, `90.95` at `59.2k`, and `81.82` at `88.7k` (`117` to `142 tok/s` on `Rung 2c` short needle answers).
-- Swarm: `376.44 tok/s` aggregate across 8 slots (`swarm`).
-- 4-bit KV fidelity: `-24.1%` lower matched-weight `step0_mean_kl` (`0.5122 -> 0.3886` with token-ID top-K KL metrics, `fidelity-hive` vs unrotated `q4_0`).
-- Long context: all-GPU `256k` zero-spill at `55.53 tok/s` (`longctx`), with `12/12` needles passing from `8k` to `128k` (`116k` actual tokens; `256k` needle pending).
+The easiest starting point is `llama-server`'s full slot snapshot, a `.bin` tied to its model, build, and cache settings. In the [earlier slot benchmark](results.md), a `28,691`-token prefix that took `10.06 s` to prefill could be restored from RAM in `118.2 ms`. Those are preparation times; generating an answer is additional work.
 
-![Vanilla vs. Kitted-Out Inkling Payoff](charts/vanilla_vs_kitted_payoff.png)
+The Hive `kv_arena_cli` opens up another set of experiments. Its [recorded DRAM test](../results/rung4b_hive_cartridges_v2_win.json) restored `126,501` tokens in `159.17 ms`, then reproduced ten continuation token IDs exactly. The comparable cold prefill took `129.37 s`. A raw `.ikv` file load was timed too, but its subsequent query hit an upstream bug when cached logits were unavailable.
 
-So how could we see this happening in practice? I ran a head-to-head streamed character-sheet test (`results/demo_vanilla_vs_kitted_character_v2_win.json`): sending the exact same `15,962`-token Markdown prompt for Kaelen Vance, lantern-warden of Oakhaven (asking for his favorite tavern, `The Copper Astrolabe`, and harbor-beacon oath in a `192`-token reply) across all five arms.
+The [new managed Tier-2 test](../results/frontier_lego_brains_win.json) found a working route through a different path. A `497.79 MiB`, `37,966`-token state exceeded a `256 MiB` RAM-cache cap, was evicted into the file-backed tier, and reloaded in `303.22 ms`. This route restored the cached logits as well as the state, and all **16 continuation token IDs matched** the control, including the planted codeword. It is a same-process managed-cache result; the separate raw-file query problem remains open.
 
-On vanilla `llama.cpp` without cartridges (`Vulkan` or `ROCm`; stock `llama-server` can save slots too, but this arm measures the out-of-the-box path), streamed client TTFT took `10.04 s` to `10.35 s` (`12.97 s` to `13.01 s` total wall time). With the kitted-out `companion` preset (`Makdok NVFP4`, compressed coda, `DSpark`), cold client TTFT dropped to `5.83 s`, restoring a saved `.bin` cartridge from a fresh server dropped client TTFT to `1.34 s` (`7.7x` faster than Vanilla ROCm, `3.47 s` total; OS file cache may still assist), and warming from the slot RAM cache dropped client TTFT to `0.62 s` (`16.6x` faster, `2.50 s` total), with Kaelen recalling the tavern and oath across every arm and no observed spill.
+The useful question is becoming tangible: which prepared states do I want close at hand, and which can wait on storage? The [cartridge playbook](cartridges-and-presets.md) covers the routes. The [first experiment](getting-started.md#first-experiment) uses a tiny brief, saves it, clears the slot, and asks a question after restoration.
 
-The biggest wins were rarely single magic flags. It was so cool to watch ideas from three different people snap together: keeping Makdok's native `NVFP4` layers untouched, trimming only the single-pass coda with Goku's streaming re-quantizer, borrowing Orual's `-ot token_embd.weight=CPU`, and nailing that one `-ub 512` WDDM scratch fix to make `256k` stick cleanly inside VRAM. And seeing the 4-tier gate catch `INKLING2_SWA_DROP_N=10` looping at `106` `near_dup8` repeats before it could sneak in as a fake speedup felt just as good.
+## 8. Lego brains: bring two memories to the conversation
 
-Day to day, Zero-RoPE KV cartridges are what change how the model feels. Baking a doc or lore file once and loading tens of thousands of tokens back into memory in a fraction of a second turns giant context from a coffee break into something instant. If you pull the repo and try just one thing, spin up `companion` or `swarm` and load your first `.bin` cartridge.
+Saving one prepared document worked. The next question was more fun: **could I prepare two separately, attach both to a fresh conversation, and ask about both?**
+
+I made two synthetic reference documents, about `27.5k` tokens between them, with a few facts buried in repeated background text. The harbor reference contained the Copper Astrolabe and beacon ID `AMBER-742`; the engineering reference supplied berth `Pier Nine-West` and turbine serial `COBALT-918`. Each document was prefilled independently, then its global KV was saved as a `GKV1` cartridge. These are global-memory packs, distinct from the full `.bin` slot snapshots above.
+
+The [Lego Brains runner](../bench/run_frontier_lego_brains.py) dropped the original sessions, created a fresh 37-token live session, and injected the two cartridges. The question asked for all four facts without providing the answers. Here is the [recorded result](../results/frontier_lego_brains_win.json):
+
+| Preparation route | Time for the recorded preparation operation | Facts recalled |
+|---|---:|---:|
+| Inject A, then B from RAM | **`96.39 ms`** | `4/4` |
+| Inject B, then A from RAM | `98.65 ms` | `4/4` |
+| Inject A, then B from files | `356.13 ms` | `4/4` |
+| Prefill both documents together as text | `19,475.02 ms` | `4/4` |
+
+The RAM arrangements produced the same answer text as the cold control. The file-backed route changed the list formatting and kept the facts. Reversing the RAM loading order worked in this example too. There is now a small local demonstration of **two independently prepared memories contributing to one answer**.
+
+Those are attachment and prefill timings. Processing the question adds work that this artifact does not fully time, and generating the answer took another roughly `1.1 to 1.2 seconds`. This was one synthetic two-document recall exercise; conflicts, reasoning that depends on both documents, and larger collections are still experiments to try. The combined run also exceeded the current shared-memory threshold, so it remains a capability probe rather than a finished serving preset.
+
+That is enough to make the next questions irresistible. What happens if two reference packs disagree about a date? Can a small rules pack and a character's history support a scene that needs both? How many useful packs can I attach before retrieval starts to suffer? A campaign setting, a machine manual, and a project brief are suddenly interesting things to prepare and keep.
 
 ## 9. Remember those wild ideas from Section 2?
 
-Here is what they look like with real numbers and commands you can run right now:
+There are now several different ways into them. Pick the experiment that makes you want to open a terminal:
 
-- Swappable companions and reference brains: Run `python scripts/serve_inkling.py companion` (`135k` ctx window, `DSpark`) and manage states with `python scripts/cartridge.py bake`, `load`, and `ask`. On Kaelen's `15,962`-token character bible above, an NVMe `.bin` restore cut streamed client TTFT from `10.35 s` to `1.34 s` (`7.7x` faster than vanilla ROCm), a warm RAM slot cut it to `0.62 s` (`16.6x`), and his replies decoded at `89` to `102 tok/s`, faster than human speech.
-- Shared-brief agent swarms and forked thinking: Run `python scripts/serve_inkling.py swarm` (`-np 8`, up to `376.44 tok/s` aggregate across 8 slots) when multiple agents share one codebase or campaign prefix. For deeper state forking and swapping across sessions, my HIP port of `kv_arena_cli` swapped `126,501` tokens back from pageable DRAM in `159.17 ms` (`812.8x` faster than cold prefill on Hive HIP) with verified 10-token exactness; a separate synthetic Python page store indexed `3.12M` token positions across RAM and SSD as a storage test.
-- Attention-native personal memory on NVMe: Under `WHT-KV4`, global memories shrink to `8.25 KiB/tok` (about `8 GiB` per million tokens vs. `32 KiB/tok` FP16), while `ikv_wht_cli` scans `256k` of 2-bit sketches on HIP in `1.474 ms` (`5.602 ms` at `1M`). Pairing GPU sketch scoring with live attention paging (the MFlashKV v2 / Mei direction in [`docs/getting-started.md`](getting-started.md)) is the next thing I want to try, and it would turn a private local SSD folder into queryable long-term memory.
-- Mixed home GPUs working like Lego bricks: Your 24 GB RX 7900 XTX handles `256k` context (`55.53 tok/s`), `4,435.64 tok/s` prefill, and multi-agent swarms. The 8 GB side is untested here so far: cards like an RTX 3060 Ti or an RTX 3050 should be able to run compact quants such as Jake Mannix's `FF1024-Healed-Q2_K` (`~7.75 GB`, which Jake and Dave ran at `78` to `90 tok/s` on a 12 GB RX 6750 XT), or offload `token_embd` plus Prelude and Coda layers to system RAM (`-ot`) while keeping the 3x-looped Core `blk.6..17` inside 8 GB VRAM as voice, tool, or verification workers. One boundary stays honest: `llama-server` `.bin` snapshots expect the same model, quant, and engine build, whereas `.ikv` and `WHT-KV4` cartridges are built on backend-portable math (I have only tested them on ROCm so far).
+- **Give a character a save file.** Start with a short piece of lore, bake a `.bin`, clear the slot, and ask for a fact after restoring. Then grow the document and watch how much prefill work reuse avoids. The [guided first experiment](getting-started.md#first-experiment) is the shortest route.
+- **Choose the reference packs for a conversation.** The two-cartridge probe is ready to inspect and rerun. Change a fact, reverse the order, or design a question that needs information from both documents. Keep the model and cache configuration fixed while learning what composition preserves.
+- **Try a different workload on the same card.** A cold long document, a warm character, and eight independent requests have different costs. The [frontier tuning runner](../bench/run_frontier_makdok_levers.py) gives the agent concrete comparisons to start from.
 
-The serving stack demonstrated here runs offline on one consumer card, and none of it depends on someone else's server staying up.
+There is more room beyond the current demonstrations. A separate synthetic Python `TwoTierWhtPool` has indexed `3.12M` token positions across RAM and buffered storage, and the [HIP page-scan test](../results/rung4b_hive_cartridges_v2_win.json) scans `256k` compressed sketches in `1.474 ms`. Those are storage and kernel measurements. Connecting selection to live attention paging is the next systems experiment, with ideas from MFlashKV and [Mei](https://github.com/tijs/mei) to investigate.
+
+The mixed-GPU workshop is still on the wish list too: the XTX carrying a large context while spare smaller cards handle other roles. These runs validate one AMD machine, and cartridge interchange across backends remains untested. For now, there is already quite a lot to do with one card and a folder of things worth remembering.
 
 ## 10. Standing on the Shoulders of Giants ("SoG"! Get it?)
 
@@ -149,4 +195,19 @@ Everything here builds on work shared openly by the Inkling community:
 
 ## 11. Your turn to play
 
-You can spin up any preset or play with `.bin` and `.ikv` cartridges using [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). If you are adapting this repo to another AMD GPU (`8 GB to 48+ GB`, RDNA 2, RDNA 3, RDNA 3.5 APU, RDNA 4, or CDNA) or handing it to a coding agent, start with [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), and [`docs/getting-started.md`](getting-started.md). On a 16 GB card (RX 9070 XT, 7800 XT, 6800 XT), begin from `UD-IQ3_XXS` (`10.9 GiB`) with `-ot token_embd.weight=CPU` and `-ctk q8_0 -ctv q4_0`. RDNA 2 has no FP16 WMMA, so Makdok's fast paths fall back, and [`jakemannix/erisinky`](https://github.com/jakemannix/erisinky/tree/multi-backend) on Linux is the better first stop. The [VRAM tier table](getting-started.md#2-vram-tier-playbook-windows-wddm-vs-linux-rocm) covers 8 GB to 48 GB. For full postmortems and complete benchmark tables, read [`docs/lessons-learned.md`](lessons-learned.md) (`LL-01` through `LL-17`) and [`docs/results.md`](results.md). And the next time I dig an 8 GB NVIDIA card out of a drawer for an `inkling-SoG-CUDA` sequel, the same 4-tier gate is waiting.
+The [bootstrap guide](getting-started.md#first-experiment) now gives a coding agent a progression: probe the host, get a small saved brief working, then choose composition, managed reload, long-context recall, or tuning. The frontier runners launch full experiments and need the documented Windows builds and weights; the guide supplies fresh output paths so your trial does not overwrite the published measurements. Run one GPU workload at a time, and stop the serving process before handing the card to a benchmark.
+
+For the first small cartridge, the shape of the experiment is simple. With the compatible companion server running, use a second PowerShell terminal:
+
+```powershell
+$cart = "first-" + [guid]::NewGuid().ToString("N")
+python scripts/cartridge.py bake --name $cart --text "Mara repairs radios at the Copper Astrolabe. Her beacon code is AMBER-742."
+python scripts/cartridge.py erase --slot 0
+python scripts/cartridge.py ask --name $cart --question "Where does Mara work, and what is her beacon code?"
+```
+
+That tiny brief demonstrates the save/restore loop; it is not the large character benchmark. Once it works, replace it with a short file of your own. The [cartridge guide](cartridges-and-presets.md) explains the commands, and [AGENTS.md](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/AGENTS.md), [CLAUDE.md](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/CLAUDE.md), and the [incident log](lessons-learned.md) give your agent the accumulated workshop notes.
+
+If your hardware differs, the [VRAM playbook](getting-started.md#2-vram-tier-playbook-windows-wddm-vs-linux-rocm) distinguishes local measurements, community results, and projections. Let that guide the first configuration, then measure what your machine actually does.
+
+Pick one thing you want the model to remember. Save it, come back to it, and see what question it makes you want to ask next. There are plenty of knobs left to turn, and that 8 GB NVIDIA card in the drawer can wait for its own sequel.

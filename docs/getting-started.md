@@ -5,6 +5,8 @@
 > **Deep Incident & Root-Cause Log:** For concrete failure evidence, exact benchmark numbers, and platform postmortems behind every rule below, see **[`docs/lessons-learned.md`](lessons-learned.md)** (`LL-01`..`LL-17`).
 >
 > **Ready to Run Right Away?** Once binaries & models are in place, use **[`scripts/serve_inkling.py`](../scripts/serve_inkling.py)** (`companion`, `swarm`, `longctx`, `fidelity-hive`) and **[`scripts/cartridge.py`](../scripts/cartridge.py)** (`bake`, `load`, `ask`, `arena-demo`) — documented step-by-step in **[`docs/cartridges-and-presets.md`](cartridges-and-presets.md)**.
+>
+> **Here with a coding agent?** After the host probe and setup, [choose a first experiment](#first-experiment): restore a short character or project brief, then explore composition, managed storage reload, long recall, or tuning according to what interests you.
 
 ---
 
@@ -33,7 +35,7 @@ df -h .
 ```
 
 **Minimum Practical Budget:**
-- **GPU:** AMD RDNA3 (`gfx1100` RX 7900 XTX 24 GB or `gfx1101` 7800 XT), RDNA4 (`gfx1201` RX 9070 XT 16 GB), or RDNA2 (`gfx1031` with `UD-IQ3_XXS` / compressed `Q2_K`/`Q3_K` quants). Note: `24 GB` fits un-compressed `~Q4`/`NVFP4` up to `160k–256k` all-GPU; `16 GB` requires compressed/IQ3 checkpoints (`UD-IQ3_XXS`) or aggressive layer offloading (`token_embd=CPU` + quantized KV + coda re-quant).
+- **GPU:** AMD RDNA3 (`gfx1100` RX 7900 XTX 24 GB or `gfx1101` 7800 XT), RDNA4 (`gfx1201` RX 9070 XT 16 GB), or RDNA2 (`gfx1031` with `UD-IQ3_XXS` / compressed `Q2_K`/`Q3_K` quants). The recorded 24 GB XTX reached `160k–256k` with re-quantized `NVFP4` weights; the `256k` configuration also CPU-maps the embedding table and reduces the microbatch. Smaller-card paths need lighter checkpoints or more offloading; distinguish measured results from projections in the [VRAM playbook](#2-vram-tier-playbook-windows-wddm-vs-linux-rocm).
 - **Host RAM:** `>= 32 GiB` (`64 GiB` ideal if testing the `6.5 GiB` Tier-1 DRAM warm pool / `100k+` `kv_arena` swaps).
 - **Disk:** `~60–100 GiB` free on a fast NVMe SSD if holding 2–3 `~16 GiB` GGUFs + build directories + temporary `~18.5 GiB` Tier-2 NVMe warm-pool files.
 - **Overnight runs (Windows):** Verify AC sleep & hibernate are disabled: `powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` and `HIBERNATEIDLE` should both end in `0x00000000`.
@@ -78,13 +80,82 @@ All models belong under `models/` (never committed):
 
 1. **Fastest Start (`~10 min`, Prebuilt Vanilla Baseline):**
    - Download `llama.cpp` Windows ROCm binaries into `tools/bin/` and run `bench/run_baseline.py` against `Q4_K_M`. Expect `~82 tok/s` `B=1`, `~201 tok/s` `B=8`, capped at `20k` (`f16` KV) / `64k` (`q4_0` KV, lower parity).
-2. **Highest Raw Speed on RDNA3 `gfx1100` (`111 tok/s` B=1, `174 tok/s` DSpark, `4,435 tok/s` prefill):**
+2. **RDNA3 `gfx1100` Speed Experiments (`111 tok/s` B=1, historical `174 tok/s` DSpark, tuned `4,460 tok/s` prefill; separate configurations):**
    - Build [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd) (`inkling2-amd` branch) with HIP `-DAMDGPU_TARGETS=gfx1100`.
-   - Combine with our streaming coda re-quant (`gguf_stream_requant_multi`) + `-ot token_embd.weight=CPU` to smash through `96k` into **`131k–256k` all-GPU**!
+   - Combine streaming re-quantization (`gguf_stream_requant_multi`) with `-ot token_embd.weight=CPU` and the documented microbatch settings to explore **`131k–256k` context**, keeping the embedding table on the CPU side.
 3. **Highest 4-Bit KV Fidelity (`fidelity-hive`) & Native HIP `WHT-KV4` Cartridges (`812.8×` DRAM load, `1.47 ms` scan):**
    - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](../patches/ikv-wht-hip-gfx1100.patch) against pinned `ggml-org/llama.cpp@1d3aad2fd811a2a5efdd4eeb192eaefc1764519c` and `godspede/construct-llama-hive@866720ca57865943a1bd38a81dea0f07e5e47446`, then build core + auxiliary tools via [`scripts/build-llama-hip-win.cmd`](../scripts/build-llama-hip-win.cmd) and [`scripts/build-hive-tools-win.cmd`](../scripts/build-hive-tools-win.cmd). Follow [`patches/README.md`](../patches/README.md) for exact commands.
 4. **RDNA4 (`gfx1201`) on Linux:**
    - Look at [`orual/inkspren`](https://github.com/orual/inkspren) (`IQ3_XXS`, `KV8` INT8 WMMA prefill, automatic `KV8 -> WHT2 KV4` `ColdCache`). Note: strictly Linux-only + tuned for `gfx1201`; do not copy GPL-3.0 code into Apache-2.0 forks.
+
+---
+
+<a id="first-experiment"></a>
+
+## Phase 2A: Choose a First Experiment
+
+Use the user's goal to pick one route. A working saved-prefix cartridge is a good first result; the frontier experiments below build on that idea. These commands run from the repository root in **Windows PowerShell**, after Phase 0's host checks and Phase 1–2's compatible binaries and weights are in place. The frontier fixtures target the recorded 24 GB RX 7900 XTX setup; adapt other cards using the [VRAM playbook](#2-vram-tier-playbook-windows-wddm-vs-linux-rocm).
+
+### First: Give a Small Brief a Save File
+
+The established `companion` workflow needs Makdok HIP (the expected build directory is `work/llama-makdok/build-hip/bin/`), `models/Inkling-2-Mini-h6-lbf16-requant.gguf`, and `models/dspark-Inkling-2-Mini-Q8_0_Old.gguf`. Preview the resolved files and flags, then start a modest context with a 1 GiB host cache in Terminal 1:
+
+```powershell
+python scripts/serve_inkling.py companion --ctx 16384 --cache-ram 1024 --dry-run
+python scripts/serve_inkling.py companion --ctx 16384 --cache-ram 1024
+```
+
+Once the server is ready, use Terminal 2. A fresh name preserves existing cartridges:
+
+```powershell
+$cart = "first-" + [guid]::NewGuid().ToString("N")
+python scripts/cartridge.py bake --name $cart --text "Mara repairs radios at the Copper Astrolabe. Her beacon code is AMBER-742."
+python scripts/cartridge.py erase --slot 0
+python scripts/cartridge.py ask --name $cart --question "Where does Mara work, and what is her beacon code?"
+```
+
+`ask` restores the saved prefix before adding the question. Replace `--text` with `--file path/to/brief.md` for a short character sheet or project note of your own. A few lines demonstrate restoration; longer documents make avoided prefill work visible. Keep the same executable, model, KV types, and WHT settings when reloading; `.bin` snapshots are tied to that configuration. See the [cartridge playbook](cartridges-and-presets.md) for persistence and shared-prefix workflows.
+
+### Next: Pick One Frontier
+
+Stop the companion server with Ctrl-C and confirm its process has exited before running these experiments. Keep **one GPU workload at a time**. Each command below launches its own full experiment; there is no CLI switch to select just one internal part. Prepare a fresh output directory in the same terminal:
+
+```powershell
+$trial = Join-Path "work/experiments" ([guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $trial | Out-Null
+$env:PATH = "$PWD\work\rocm-sdk\bin;" + $env:PATH
+Get-Process llama-*, kv_arena_cli, ikv_wht_cli -ErrorAction SilentlyContinue
+```
+
+Choose **one** of the following commands. Their `--out` paths preserve the published artifacts in `results/`; rerun the directory setup for a new trial. The runners still reuse internal logs/scratch locations, so do not store personal files there or launch concurrent copies.
+
+**Attach two reference packs, then explore managed storage reload.** [The Lego runner](../bench/run_frontier_lego_brains.py) needs the Hive HIP auxiliary tools from [the pinned build recipe](../patches/README.md), specifically `work/llama-hive/build-hip/bin/kv_arena_cli.exe` and `llama-bench.exe`, plus `models/Inkling-2-Mini-IQ4_NL-requant.gguf`.
+
+```powershell
+python bench/run_frontier_lego_brains.py --out "$trial/lego-brains.json"
+```
+
+Part 1A prepares a harbor reference and an engineering reference independently, then injects their global KV into a fresh session. [The saved run](../results/frontier_lego_brains_win.json) retrieves all four planted facts, including after reversing the loading order: a concrete two-document composition example. These global-KV files differ from the first step's full slot snapshots. Injection timing measures memory preparation, not complete question-to-answer latency.
+
+Part 1B deliberately exceeds a 256 MiB warm-cache cap, reloads the evicted state through the managed `ram://` Tier-2 path, and compares 16 continuation token IDs. That check passed in the saved run. It does not repair the separate raw `.ikv` file-load/query path or establish cold physical-disk latency. The combined experiment exceeded the existing shared-memory threshold, so treat it as a capability probe. Part 1A configures a 4 GiB RAM cache cap; the runner owns/deletes `work/ikv-pool/frontier1`. Retain Phase 0's RAM and disk headroom.
+
+**Retrieve a passkey from about 240k actual tokens.** [The recall runner](../bench/run_frontier_256k_needle.py) requires the Makdok build, the `h6-lbf16-requant` target, and the `DSpark Q8_0` drafter from the first-cartridge setup, since it also attempts speculative arms:
+
+```powershell
+python bench/run_frontier_256k_needle.py --target-tokens 240000 --out "$trial/long-recall.json"
+```
+
+[The saved non-speculative probes](../results/frontier_256k_needle_win.json) recover three passkeys at 10%, 50%, and 90% depth, each after **about 3.1 minutes of cold prefill**. This is about 240k input tokens within a 263,168-token allocation. Allow several long prefills; the runner subsequently tries DSpark, whose recorded arms exceeded the resource threshold. `--target-tokens` changes prompt length, not the allocated context, so lowering it alone does not make this a smaller-card recipe. The default port is 18150.
+
+**Tune for the workload you actually want.** [The Makdok lever runner](../bench/run_frontier_makdok_levers.py) uses the same Makdok/model/drafter setup and defaults to port 18140:
+
+```powershell
+python bench/run_frontier_makdok_levers.py --out "$trial/makdok-levers.json"
+```
+
+It runs draft-window and FAR-head sweeps, then concurrent HTTP requests with graphs off/on. [The saved results](../results/frontier_makdok_levers_win.json) show useful tradeoffs: a window that helps a longer request can hurt a shorter one, and faster decode need not mean the fastest whole request. This is a multi-arm tuning experiment, not a new preset or a quick smoke test.
+
+For a result you intend to publish or promote to a preset, continue with **Phase 4**. Record actual token counts, timing boundaries, resource availability, commands, nonsecret settings, and engine/model/draft identities. Current frontier manifests are partial; keep the executed configuration alongside the fresh result, and preserve missing historical fields as unknown. The [frontier review](../revisions/05-frontier-experiments-review.md) explains the evidence boundaries in detail.
 
 ---
 
@@ -186,7 +257,7 @@ $$\text{usable\_vram} = \text{total\_vram} - \text{idle\_desktop\_vram} - 1.5\te
 | **8 GB** (`RX 7600`, `6600`) | `~5.5 / 7.5 GiB` | `jakemannix` `FF1024-Healed-Q2_K` (`~7.75 GB`) or `UD-IQ3_XXS` (`10.9 GB`) | **Mandatory partial offload:** `-ot "token_embd.weight=CPU,blk\.(0|1|2|3|4|5|20|21|22|23)\.ffn_.*_exps\.weight=CPU"`, `-ctk q4_0 -ctv q4_0` (`Hive`) | *Projection:* `16k–32k` (`~10–25 tok/s` PCIe-bound MoE offload) |
 | **12 GB** (`RX 6750 XT`, `7700 XT`) | `~8.5 / 11.5 GiB` | `FF1024-Healed-Q3_K` (`9.8 GB`) or `FF1024-Healed-Q2_K` (`7.75 GB`) | `-ot "token_embd.weight=CPU,blk\.(20|21|22|23)\.ffn_.*_exps\.weight=CPU"`, `-ctk q4_0 -ctv q4_0` | *Community report (`erisinky`) + projection:* `32k–64k` (`Q2_K` fits all-GPU on Linux -> `78–90 tok/s`) |
 | **16 GB** (`RX 9070 XT`, `7800 XT`, `6800 XT`) | `~11.5 / 15.2 GiB` | `Inkling-2-Mini-UD-IQ3_XXS` (`10.9 GiB`) or compressed `FF1024-Healed-Q3_K` | `-ot "token_embd.weight=CPU"`, `-ctk q8_0 -ctv q4_0` (or `Hive` `WHT-128 q4_0`); on Linux `7800 XT` all weights fit (`0` offload!) | *Community report + projection:* **Linux:** `128k–256k` (`90–145 tok/s`); **Win11:** `32k–64k+` (`coda` on CPU extends further) |
-| **20–24 GB** (`RX 7900 XT / XTX`) | `~19.0 / 23.2 GiB` | `Inkling-2-Mini-h6-lbf16-requant.gguf` (`14.26 GiB`) or `IQ4_NL-requant` (`14.41 GiB`) | `-ot "token_embd.weight=CPU"`, `INKLING2_FAR_Q8_HEADS=2`, `-ctk q8_0 -ctv q4_0` (Makdok) or `WHT-128 q4_0` (`Hive`) | *Measured locally (Win11 7900 XTX):* `131k–256k` all-GPU (`55.5–72.9 tok/s`) / `135k` win DSpark (`169.2` @ `61` tok, `104.9 -> 81.8` filled `7.5k–88.7k`). *Projection (Linux):* `320k–448k` |
+| **20–24 GB** (`RX 7900 XT / XTX`) | `~19.0 / 23.2 GiB` | `Inkling-2-Mini-h6-lbf16-requant.gguf` (`14.26 GiB`) or `IQ4_NL-requant` (`14.41 GiB`) | `-ot "token_embd.weight=CPU"`, `INKLING2_FAR_Q8_HEADS=2`, `-ctk q8_0 -ctv q4_0` (Makdok) or `WHT-128 q4_0` (`Hive`) | *Measured locally (Win11 7900 XTX):* `131k–256k` capacity (`55.5–72.9 tok/s`; `256k` uses CPU-mapped embeddings and `-ub 512`) / `135k` win DSpark (`169.2` @ `61` tok, `104.9 -> 81.8` filled `7.5k–88.7k`). *Projection (Linux):* `320k–448k` |
 | **32–48+ GB & Strix Halo** (`W7900`, `R9700`, `128 GB APU`) | `30–110+ GiB` | `LoopQ6K-DownQ51-Core` (`17.74 GiB`) or `Q8_0` (`27 GB` on 48 GB+) | Keep `token_embd` on GPU, `INKLING2_FAR_Q8_HEADS=4`, `f16` KV up to `128k` or `q8_0/q4_0` past `512k`, `DFlash2-Mix` (`12 MiB` draft KV) | *Community report (`godspede`) + projection:* `512k–1M` dense (separate synthetic Python `TwoTierWhtPool` benchmark indexed `3.12M` positions across DRAM/NVMe) |
 
 ### 3. Strictly Ordered Tuning Recipe (Do Not Guess!)

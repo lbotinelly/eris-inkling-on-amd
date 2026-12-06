@@ -562,14 +562,14 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
 
     arms = demo["arms"]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.8, 6.4), gridspec_kw={"width_ratios": [1.15, 1.0]})
-    fig.subplots_adjust(left=0.19, right=0.96, top=0.82, bottom=0.14, wspace=0.45)
+    fig.subplots_adjust(left=0.19, right=0.96, top=0.82, bottom=0.20, wspace=0.45)
 
-    # Left panel: Matched-prompt streamed ~16k character .md + 192-tok reply client wall-clock comparison
+    # Left panel: Client timings, except archived NVMe server-restore + client-stream estimates.
     arm_specs = [
         ("Vanilla Vulkan\n(Q4_K_M, no cartridge)", arms["vanilla_vulkan"]),
         ("Vanilla ROCm\n(Q4_K_M, no cartridge)", arms["vanilla_rocm"]),
         ("Kitted-Out Cold\n(NVFP4 + DSpark)", arms["kitted_cold"]),
-        ("Kitted-Out NVMe .bin\n(Restore + DSpark)", arms["kitted_nvme_cartridge"]),
+        ("Kitted-Out NVMe .bin*\n(Restore + DSpark; estimated)", arms["kitted_nvme_cartridge"]),
         ("Kitted-Out RAM Cache\n(Warm slot + DSpark)", arms["kitted_ram_cartridge"]),
     ]
     labels = [s[0] for s in arm_specs]
@@ -577,29 +577,25 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
     totals = [float(s[1].get("client_total_ms") or s[1]["total_wall_ms"]) / 1000.0 for s in arm_specs]
     gens = [max(0.0, t - w) for t, w in zip(totals, waits)]
     rocm_wait = waits[1]
-    rocm_tot = totals[1]
 
     y = np.arange(len(labels))
-    ax1.barh(y, waits, height=0.55, color="#EA580C", edgecolor="#334155", linewidth=0.5, label="Streamed Client TTFT (Restore + Prompt)")
-    ax1.barh(y, gens, left=waits, height=0.55, color="#0284C7", edgecolor="#334155", linewidth=0.5, label="192-tok In-Character Reply")
+    ax1.barh(y, waits, height=0.55, color="#EA580C", edgecolor="#334155", linewidth=0.5, label="Time to First Token (NVMe Estimated*)")
+    ax1.barh(y, gens, left=waits, height=0.55, color="#0284C7", edgecolor="#334155", linewidth=0.5, label="Remaining Reply Time")
 
     for i, (w, g, tot) in enumerate(zip(waits, gens, totals)):
-        if i >= 3:
-            ttft_x = rocm_wait / max(0.01, w)
-            tot_x = rocm_tot / max(0.01, tot)
-            note = f"{tot:.2f}s  ({ttft_x:.1f}x TTFT / {tot_x:.1f}x total)"
-            col = "#047857"
+        if i == 3:
+            note = f"Est. {tot:.2f}s total (first token {w:.2f}s)*"
         else:
-            note = f"{tot:.2f}s  (TTFT {w:.2f}s)"
-            col = "#0F172A"
+            note = f"{tot:.2f}s total (client TTFT {w:.2f}s)"
+        col = "#047857" if i >= 3 else "#0F172A"
         ax1.text(tot + 0.25, y[i], note, va="center", ha="left", fontsize=8.5, fontweight="bold", color=col)
 
     ax1.invert_yaxis()
     ax1.set_xlim(0, 29.5)
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels)
-    ax1.set_xlabel("Client Wall-Clock Seconds (Lower is Faster)")
-    ax1.set_title("15,962-Tok Matched Character .md -> 192-Tok Reply", fontsize=11.5)
+    ax1.set_xlabel("Seconds (Lower is Faster; NVMe Estimated*)")
+    ax1.set_title("15,962-Tok Character Prompt / 192-Tok Reply Budget", fontsize=11.5)
     ax1.legend(loc="lower right", fontsize=8.0, framealpha=0.96)
     ax1.grid(axis="x")
     ax1.spines["top"].set_visible(False)
@@ -617,9 +613,9 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
 
     mult_rows = [
         ("Character .md Client TTFT\n(16k Warm RAM Cartridge)", rocm_wait / waits[4], f"{waits[1]:.2f}s -> {waits[4]:.2f}s"),
-        ("All-GPU Context Window\n(Windows Desktop, No Spill)", ctx_kitted_k / ctx_base_k, "20k -> 256k tok"),
-        ("DSpark Decode (61-tok prompt)\n(companion-turbo 65k win)", srv_kitted / srv_base, f"{srv_base:.1f} -> {srv_kitted:.1f} tok/s"),
-        ("Prefill Speed (pp2048)\n(NVFP4 + LAST_ROWS=16)", pp_kitted / pp_rocm, f"{pp_rocm:.0f} -> {pp_kitted:.0f} tok/s"),
+        ("Context Capacity\n(CPU-Mapped Embeddings, -ub 512)", ctx_kitted_k / ctx_base_k, "20k -> 256k tok"),
+        ("Historical DSpark Decode\n(61-Token Prompt, Rung 2c)", srv_kitted / srv_base, f"{srv_base:.1f} -> {srv_kitted:.1f} tok/s"),
+        ("Prefill Speed (pp2048)\n(LAST_ROWS=16, v2 Ablation)", pp_kitted / pp_rocm, f"{pp_rocm:.0f} -> {pp_kitted:.0f} tok/s"),
         ("8-Slot Swarm Aggregate\n(B=8 Batched, 4k pool)", b8_kitted / b8_base, f"{b8_base:.0f} -> {b8_kitted:.0f} tok/s"),
     ]
     m_labels = [m[0] for m in mult_rows]
@@ -647,9 +643,13 @@ def plot_vanilla_vs_kitted_payoff() -> Path:
     fig.text(
         0.5,
         0.025,
-        "Left: Streamed client TTFT on identical 15,962-tok prompt -> 192-tok reply (recall 100%, no observed spill). Right: Vanilla ROCm baseline vs. stacked configs (separate presets).",
+        "Left: Cold and RAM bars use streamed client timing on the same prompt; both character facts recalled in all five arms.\n"
+        "* NVMe estimates add server restore time to client stream timing, excluding restore-request overhead. OS file cache may assist.\n"
+        "Right: Multipliers compare separate recorded configurations with vanilla ROCm.",
         ha="center",
-        fontsize=8.2,
+        va="bottom",
+        fontsize=8.4,
+        linespacing=1.4,
         color="#475569",
     )
 

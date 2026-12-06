@@ -1,5 +1,5 @@
 title: inkling-SoG-ROCm
-description: Inkling-2-Mini on AMD RDNA3 (RX 7900 XTX, Shoulders of Giants edition) — HIP Port, Zero-RoPE KV Cartridges & 256k All-GPU Benchmarks
+description: Inkling-2-Mini on AMD RDNA3 (RX 7900 XTX, Shoulders of Giants edition) — HIP ports, reusable KV cartridges, memory composition, and long-context experiments
 theme: jekyll-theme-primer
 plugins:
   - jekyll-relative-links
