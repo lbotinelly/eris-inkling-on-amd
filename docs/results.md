@@ -1,6 +1,13 @@
 # Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)
 
-Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
+Auto-generated from `results/*.json` by `python bench/render_results.py`.
+
+## Visual Overview
+
+![Decode Throughput Ladder](charts/decode_ladder.png)
+![Context Depth Scaling](charts/context_depth_curve.png)
+![Cartridge TTFT & Page Scan](charts/cartridge_ttft_speedup.png)
+![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)
 
 ## Tier 2 — Throughput & Batch Scaling (`tok/s`)
 
@@ -19,6 +26,8 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 | `rung3a_hive_hip_0001_0003_f16kv_win` | `rocm` | `f16` | 2072.21 | 1450.02 | 1924.64 | 65.50 | 62.34 | 60.47 | — | — | — | `65.01 / 206.85 / 307.89` | 64.44 (server) |
 | `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `rocm` | `q4_0` | 2075.86 | 1458.41 | 1930.65 | 64.17 | 60.17 | 59.52 | — | — | — | `63.45 / 202.56 / 303.40` | 62.08 (server) |
 | `rung4a_hive_hip_requant_131k_win` | `rocm` | `q4_0` | 2070.13 | 1386.59 | 1921.13 | 65.36 | 62.43 | 61.48 | 59.49 | 56.10 | 51.01 | `65.29 / 207.43 / 308.10` | 65.07 (server) |
+| `rung5a_hybrid_makdok_requant_131k_win` | `rocm` | `q8_0/q4_0` | 3601.59 | 1431.57 | 3351.91 | 108.23 | 98.57 | 98.41 | 73.45 | 82.97 | 72.85 | `102.32 / 273.21 / 376.44` | 102.49 (server) |
+| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | — | 169.16 (server) |
 
 ## Tier 1 & Tier 3 — Parity, Needle Recall, Cold TTFT, Anti-Looping & Resource Envelope
 
@@ -37,6 +46,8 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 | `rung3a_hive_hip_0001_0003_f16kv_win` | `144/320` | `1.356e+00` | `8k`: 5/5 (4.63s)<br>`16k`: 5/5 (9.12s) | `86 (85)` | 22605 MiB (+18799) | 1955 MiB | 655 MiB (+143) | 22681 MiB |
 | `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `193/320` | `2.338e-01` | `8k`: 5/5 (4.57s)<br>`16k`: 5/5 (9.11s) | `0 (0)` | 22108 MiB (+18303) | 2452 MiB | 655 MiB (+143) | 20861 MiB |
 | `rung4a_hive_hip_requant_131k_win` | `229/320` | `2.246e-01` | `8k`: 3/3 (4.51s)<br>`32k`: 3/3 (18.96s)<br>`64k`: 3/3 (42.79s) | `0 (0)` | 21059 MiB (+17180) | 3501 MiB | 758 MiB (+246) | 19567 MiB |
+| `rung5a_hybrid_makdok_requant_131k_win` | `136/320` | `2.744e-01` | `8k`: 3/3 (2.11s)<br>`32k`: 3/3 (8.93s)<br>`64k`: 3/3 (20.85s) | `0 (0)` | 21376 MiB (+17496) | 3184 MiB | 713 MiB (+202) | 14173 MiB |
+| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `166/320` | `2.840e-01` | `8k`: 3/3 (2.19s)<br>`32k`: 3/3 (9.26s)<br>`64k`: 3/3 (21.39s) | `0 (0)` | 22307 MiB (+18427) | 2253 MiB | 823 MiB (+311) | 14391 MiB |
 
 ## Cartridge & Slot-Cache Benchmarks (Warm-State Reuse)
 
@@ -65,6 +76,30 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 
 - **3.12M Two-Tier Warm Pool (`3,121,472` unique tokens):** Tier-1 DRAM `6655.17 MiB` (12907 pages), Tier-2 NVMe `18493.41 MiB` (35866 pages), Dedup hits `240`, `240k DRAM swap = 1.88 ms`, `100k NVMe swap = 155.4 ms`, `240k NVMe swap = 347.73 ms`, Reconstruction `100.0%`.
 
+## Ablation — Stock `llama.cpp@1d3aad2fd` vs. Ported Hive Patches `0001–0003` (`IQ4_NL`, `gfx1100`)
+
+| Configuration | `pp512 @ d=0` | `pp512 @ 4k` | `tg128 @ d=0` | `tg128 @ 4k` |
+|---|---:|---:|---:|---:|
+| Stock `1d3aad2fd` (patches disabled) | 1673.32 | 1053.48 | 45.84 | 44.88 |
+| Ported `0001–0003` HIP (`gfx1100`) | **2096.65** | **1795.97** | **65.37** | **63.60** |
+
+## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)
+
+| Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |
+|---|---:|---:|---:|---:|---:|
+| Makdok `hipGraph` ON (`DISABLE_GRAPHS=0`) | 4170.97 | 105.05 | 100.17 | 98.26 | `103.16 / 266.32 / 365.04` |
+| Makdok Pipelined (`DISABLE_GRAPHS=1`) | 4048.31 | **107.91** (+2.72%) | **101.42** | **98.44** | `102.13 / 265.93 / 363.96` |
+| Hive HIP `hipGraph` ON (`DISABLE_GRAPHS=0`) | 2379.41 | **65.65** | **63.2** | **62.2** | — |
+| Hive HIP Pipelined (`DISABLE_GRAPHS=1`) | 2381.61 | 65.33 (-0.49%) | 62.6 | 61.65 | — |
+
+- **`INKLING2_LAST_ROWS=16` vs `0` (Makdok prefill):** `pp512` `4220.25` -> **`4242.24`** (`+0.52%`), `pp2048` `4431.11` -> `4435.64`, `pp4096` `4391.59` -> `4411.14`.
+
+## Novel Optimization — Cross-Engine Makdok NVFP4 + Streaming Coda Re-Quantization
+
+- **Conversion:** `models\Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` -> `models\Inkling-2-Mini-h6-lbf16-requant.gguf` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K`).
+- **VRAM Reclaimed:** **`1078.97 MiB` (`1.054 GiB`)** (`15.31 GiB -> 14.26 GiB`) in `337.57 s` at a flat **`114.6 MiB` peak host RAM**.
+- **Zero-Spill Envelope Beyond 128k (`q8_0/q4_0` KV):** `160k` (`d=163840`): **71.51 tok/s**, `192k` (`d=196608`): `timeout_120s_spill`.
+
 ## External Published Reference Context (Different Hardware & Configs)
 
 | Reference | Hardware / OS | Model / Backend | Published Numbers |
@@ -72,3 +107,4 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 | **Eris (`Eriskii/erisinky`)** | Apple M5 Pro (48 GB unified, macOS) | `Inkling-2-Mini-Q4_K_M.gguf` (`erisinky` Metal 4) | Stock dense: `63 tok/s` decode, `2,200 tok/s` prefill; `--fast` Turbo: `88–136 tok/s` |
 | **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Patched `0001–0003`: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |
 | **Jake / `dave-9000ish` (`erisinky#12`)** | RX 6750 XT (`gfx1031`, 12 GB, Linux ROCm 7.13) | `FF1024-Healed-Q2_K` (`erisinky` vs `llama.cpp`) | `erisinky` ROCm: `78.4–89.6 tok/s` decode / `259.2 tok/s` prefill vs `llama.cpp` ROCm: `56.3 tok/s` decode |
+| **Makdok (`Makdok/llama.cpp-inkling2-amd`)** | RX 7900 XTX (`gfx1100`, 24 GB, Linux ROCm) | `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`llama.cpp` HIP) | `~3,000 tok/s` prefill, `~110 tok/s` decode, up to `262,144` ctx (without Windows desktop reservation) |

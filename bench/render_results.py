@@ -77,7 +77,14 @@ def render_markdown(results_dir: Path) -> str:
     lines: list[str] = [
         "# Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)",
         "",
-        "Auto-generated from `results/rung*.json` by `python bench/render_results.py`.",
+        "Auto-generated from `results/*.json` by `python bench/render_results.py`.",
+        "",
+        "## Visual Overview",
+        "",
+        "![Decode Throughput Ladder](charts/decode_ladder.png)",
+        "![Context Depth Scaling](charts/context_depth_curve.png)",
+        "![Cartridge TTFT & Page Scan](charts/cartridge_ttft_speedup.png)",
+        "![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)",
         "",
         "## Tier 2 — Throughput & Batch Scaling (`tok/s`)",
         "",
@@ -237,6 +244,94 @@ def render_markdown(results_dir: Path) -> str:
                     ]
                 )
 
+    ab_hive = results_dir / "ablation_hive_hip_stock_vs_patched.json"
+    if ab_hive.exists():
+        ah = json.loads(ab_hive.read_text(encoding="utf-8"))
+        st_rows = ah.get("stock_disabled", {}).get("rows", [])
+        pa_rows = ah.get("patched_0001_0003", {}).get("rows", [])
+        lines.extend(
+            [
+                "",
+                "## Ablation — Stock `llama.cpp@1d3aad2fd` vs. Ported Hive Patches `0001–0003` (`IQ4_NL`, `gfx1100`)",
+                "",
+                "| Configuration | `pp512 @ d=0` | `pp512 @ 4k` | `tg128 @ d=0` | `tg128 @ 4k` |",
+                "|---|---:|---:|---:|---:|",
+                f"| Stock `1d3aad2fd` (patches disabled) | {_find_bench_row(st_rows, 512, 0, 0)} | {_find_bench_row(st_rows, 512, 0, 4096)} | {_find_bench_row(st_rows, 0, 128, 0)} | {_find_bench_row(st_rows, 0, 128, 4096)} |",
+                f"| Ported `0001–0003` HIP (`gfx1100`) | **{_find_bench_row(pa_rows, 512, 0, 0)}** | **{_find_bench_row(pa_rows, 512, 0, 4096)}** | **{_find_bench_row(pa_rows, 0, 128, 0)}** | **{_find_bench_row(pa_rows, 0, 128, 4096)}** |",
+            ]
+        )
+
+    ab_rdna = results_dir / "ablation_rdna3_tunables_win.json"
+    if ab_rdna.exists():
+        ar = json.loads(ab_rdna.read_text(encoding="utf-8"))
+        mg = ar.get("hip_graph_makdok", {})
+        hg = ar.get("hip_graph_hive", {})
+        lr = ar.get("inkling2_last_rows", {})
+        dl = ar.get("deltas", {})
+        lines.extend(
+            [
+                "",
+                "## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)",
+                "",
+                "| Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |",
+                "|---|---:|---:|---:|---:|---:|",
+                "| Makdok `hipGraph` ON (`DISABLE_GRAPHS=0`) | {pp} | {d0} | {d4} | {d16} | `{b1} / {b4} / {b8}` |".format(
+                    pp=mg.get("graph_on", {}).get("bench", {}).get("pp512", "—"),
+                    d0=mg.get("graph_on", {}).get("bench", {}).get("tg128_d0", "—"),
+                    d4=mg.get("graph_on", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=mg.get("graph_on", {}).get("bench", {}).get("tg128_d16384", "—"),
+                    b1=mg.get("graph_on", {}).get("batched", {}).get("B1", "—"),
+                    b4=mg.get("graph_on", {}).get("batched", {}).get("B4", "—"),
+                    b8=mg.get("graph_on", {}).get("batched", {}).get("B8", "—"),
+                ),
+                "| Makdok Pipelined (`DISABLE_GRAPHS=1`) | {pp} | **{d0}** ({pct:+.2f}%) | **{d4}** | **{d16}** | `{b1} / {b4} / {b8}` |".format(
+                    pp=mg.get("graph_off", {}).get("bench", {}).get("pp512", "—"),
+                    d0=mg.get("graph_off", {}).get("bench", {}).get("tg128_d0", "—"),
+                    pct=float(dl.get("makdok_graph_off_vs_on_pct", {}).get("tg128_d0") or 0.0),
+                    d4=mg.get("graph_off", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=mg.get("graph_off", {}).get("bench", {}).get("tg128_d16384", "—"),
+                    b1=mg.get("graph_off", {}).get("batched", {}).get("B1", "—"),
+                    b4=mg.get("graph_off", {}).get("batched", {}).get("B4", "—"),
+                    b8=mg.get("graph_off", {}).get("batched", {}).get("B8", "—"),
+                ),
+                "| Hive HIP `hipGraph` ON (`DISABLE_GRAPHS=0`) | {pp} | **{d0}** | **{d4}** | **{d16}** | — |".format(
+                    pp=hg.get("graph_on", {}).get("bench", {}).get("pp512", "—"),
+                    d0=hg.get("graph_on", {}).get("bench", {}).get("tg128_d0", "—"),
+                    d4=hg.get("graph_on", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=hg.get("graph_on", {}).get("bench", {}).get("tg128_d16384", "—"),
+                ),
+                "| Hive HIP Pipelined (`DISABLE_GRAPHS=1`) | {pp} | {d0} ({pct:+.2f}%) | {d4} | {d16} | — |".format(
+                    pp=hg.get("graph_off", {}).get("bench", {}).get("pp512", "—"),
+                    d0=hg.get("graph_off", {}).get("bench", {}).get("tg128_d0", "—"),
+                    pct=float(dl.get("hive_graph_off_vs_on_pct", {}).get("tg128_d0") or 0.0),
+                    d4=hg.get("graph_off", {}).get("bench", {}).get("tg128_d4096", "—"),
+                    d16=hg.get("graph_off", {}).get("bench", {}).get("tg128_d16384", "—"),
+                ),
+                "",
+                f"- **`INKLING2_LAST_ROWS=16` vs `0` (Makdok prefill):** `pp512` `{lr.get('last_rows_0', {}).get('pp512')}` -> **`{lr.get('last_rows_16', {}).get('pp512')}`** (`+{dl.get('makdok_last_rows_16_vs_0_pct', {}).get('pp512')}%`), `pp2048` `{lr.get('last_rows_0', {}).get('pp2048')}` -> `{lr.get('last_rows_16', {}).get('pp2048')}`, `pp4096` `{lr.get('last_rows_0', {}).get('pp4096')}` -> `{lr.get('last_rows_16', {}).get('pp4096')}`.",
+            ]
+        )
+
+    ab_mak = results_dir / "ablation_makdok_requant_win.json"
+    if ab_mak.exists():
+        am = json.loads(ab_mak.read_text(encoding="utf-8"))
+        probes = ", ".join(
+            f"`{p['label']}` (`d={p['depth']}`): **{'{:.2f} tok/s'.format(p['avg_ts'])}**"
+            if p.get("status") == "ok" and p.get("avg_ts") is not None
+            else f"`{p['label']}` (`d={p['depth']}`): `{p.get('status')}`"
+            for p in am.get("envelope_probes", [])
+        )
+        lines.extend(
+            [
+                "",
+                "## Novel Optimization — Cross-Engine Makdok NVFP4 + Streaming Coda Re-Quantization",
+                "",
+                f"- **Conversion:** `{am.get('meta', {}).get('src_model')}` -> `{am.get('meta', {}).get('dst_model')}` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K`).",
+                f"- **VRAM Reclaimed:** **`{am.get('saved_mib')} MiB` (`{am.get('saved_gib')} GiB`)** (`15.31 GiB -> 14.26 GiB`) in `{am.get('elapsed_s')} s` at a flat **`{am.get('peak_host_ram_mib')} MiB` peak host RAM**.",
+                f"- **Zero-Spill Envelope Beyond 128k (`q8_0/q4_0` KV):** {probes}.",
+            ]
+        )
+
     lines.extend(
         [
             "",
@@ -247,6 +342,7 @@ def render_markdown(results_dir: Path) -> str:
             "| **Eris (`Eriskii/erisinky`)** | Apple M5 Pro (48 GB unified, macOS) | `Inkling-2-Mini-Q4_K_M.gguf` (`erisinky` Metal 4) | Stock dense: `63 tok/s` decode, `2,200 tok/s` prefill; `--fast` Turbo: `88–136 tok/s` |",
             "| **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Patched `0001–0003`: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |",
             "| **Jake / `dave-9000ish` (`erisinky#12`)** | RX 6750 XT (`gfx1031`, 12 GB, Linux ROCm 7.13) | `FF1024-Healed-Q2_K` (`erisinky` vs `llama.cpp`) | `erisinky` ROCm: `78.4–89.6 tok/s` decode / `259.2 tok/s` prefill vs `llama.cpp` ROCm: `56.3 tok/s` decode |",
+            "| **Makdok (`Makdok/llama.cpp-inkling2-amd`)** | RX 7900 XTX (`gfx1100`, 24 GB, Linux ROCm) | `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`llama.cpp` HIP) | `~3,000 tok/s` prefill, `~110 tok/s` decode, up to `262,144` ctx (without Windows desktop reservation) |",
             "",
         ]
     )

@@ -1,93 +1,156 @@
 # eris-inkling-on-amd
 
-Local reproduction and AMD RDNA3 (`gfx1100`) porting effort for running **Inkling-2-Mini** (Thinking Machines Lab's 26.4B total / 3.8B active looped hybrid MoE model) at high decode throughput and large live/warm context on a **24 GB AMD Radeon RX 7900 XTX**.
+End-to-end reproduction, AMD RDNA3 (`gfx1100`) HIP porting, Zero-RoPE KV cartridge engineering, and cross-engine optimization of **Inkling-2-Mini** (Thinking Machines Lab's 26.4B total / 3.8B active looped hybrid MoE transformer) on a single **24 GB AMD Radeon RX 7900 XTX** running Windows 11.
 
-This effort starts from [President Goku's December 2, 2026 Bluesky thread](https://bsky.app/profile/presidentgoku.bsky.social/post/3n3olb7zkec27) (`construct-llama-hive`, 12 optimization families over `llama.cpp` on a 24 GB RTX 3090 Ti) and cross-references Eris's `.ikv` / `erisinky` research plus Jake (`@yetanotheruseless.com`) and `dave-9000ish`'s AMD ROCm/HIP kernel work.
-
----
-
-## Research & Source Index
-
-- **[Bluesky Crawl Log](docs/research/bsky-crawl.md)** — Verbatim record of the target thread, replies, quote posts, full-resolution image transcriptions (tables & latency breakdowns), and related posts from `@presidentgoku.bsky.social`, `@eriskii.net`, and `@yetanotheruseless.com` (crawled `2026-12-05`).
-- **[Sources, Practices & Porting Reference](docs/research/sources-and-practices.md)** — Consolidated external URLs, repositories, HuggingFace model variants, referenced papers, the 12 `construct-llama-hive` optimization families & environment variables, `erisinky` ROCm/HIP findings, documented systems traps/failures, and RX 7900 XTX porting considerations.
-- **[Benchmark & Parity Specification](docs/benchmark-spec.md)** — 4-tier test methodology (`T1a` greedy parity & top-20 KL, `T1b` multi-depth needle recall, `T1c` long-prose anti-looping `dup8`/`near_dup8`, `T2` throughput & batch scaling, `T3` VRAM/shared-spill envelope, `T4` optimization ladder).
-- **[Measured Results](docs/results.md)** — Auto-generated comparison tables across all measured rungs on the RX 7900 XTX.
+Inspired by [President Goku's Bluesky thread](https://bsky.app/profile/presidentgoku.bsky.social/post/3n3olb7zkec27) (`godspede/construct-llama-hive`, RTX 3090 Ti CUDA), [Eris's `.ikv` / `erisinky` research](https://eriskii.net/research/inkling-ikv), [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd), and [`jakemannix` / `dave-9000ish`'s ROCm HIP work](https://github.com/Eriskii/erisinky/pull/12).
 
 ---
 
-## Local Target Hardware & Environment
+## Executive Headline Results (`RX 7900 XTX`, `gfx1100`, Windows 11 WDDM)
 
-Probed on `2026-12-05`:
+All local numbers below are directly measured on a 24 GB RX 7900 XTX alongside an active Windows desktop (`~3.8–5.1 GiB` baseline VRAM reservation) and stored in `results/*.json`:
 
-| Component | Observed Local Spec | Notes |
-|---|---|---|
-| **OS** | Microsoft Windows 11 Pro (`10.0.26300`, Build `26300`) | Windows WDDM host-memory caveats apply to native Windows builds |
-| **CPU / RAM** | Intel Core i7-12700KF (12C / 20T), ~64 GiB RAM (~37.1 GiB free at probe time) | Sufficient for Tier-1 DRAM warm-pool tests (~12 GiB budget) |
-| **GPU** | AMD Radeon RX 7900 XTX (24 GB VRAM, RDNA3 `gfx1100`, driver `32.0.32029.2010`) | Matches 24 GB VRAM envelope and RDNA3 wave32 execution |
-| **Disk Space** | `C:` 228.0 GB free, `F:` 132.3 GB free, `E:` 206.4 GB free (freed prior to Part 1) | Ample room on `E:` for `models/`, `tools/bin/`, and worktrees |
-| **Discovered Toolchains** | `git`, `python` (3.14), `uv`, `cargo`/`rustc`, VS `BuildTools 2026` (`CMake`, `Ninja`), `amdhip64_7.dll` (`System32`), ROCm SDK DLLs (`hipblas.dll`, etc. via `F:\Tools\ComfyUI\python_embeded\Lib\site-packages\_rocm_sdk_libraries_custom\bin`), `wsl` | `llama.cpp b13024` Windows ROCm & Vulkan binaries staged under `tools/bin/` (gitignored) |
+| Metric | Vanilla Baseline (Rung 0) | Best Measured on RX 7900 XTX | Improvement / Configuration |
+|---|---:|---:|---|
+| **Peak Prefill (`pp2048`, `-ub 1024`)** | `1,471.03 tok/s` (ROCm) / `57.49` (Vulkan) | **`4,435.64 tok/s`** | **`77×` vs Vulkan / `3.0×` vs Vanilla** (Makdok NVFP4 WMMA + `INKLING2_LAST_ROWS=16`) |
+| **Single-Stream Decode (`B=1`, `tg128 @ d=0`)** | `82.19 tok/s` (ROCm) / `71.02` (Vulkan) | **`111.18 tok/s`** | **`+35.3%`** (`Rung 2a` Makdok `f16` KV); `108.23 tok/s` on `Rung 5a` Hybrid |
+| **Batched Aggregate Decode (`B=8`)** | `200.97 tok/s` (ROCm) / `76.88` (Vulkan) | **`376.44 tok/s`** | **`+87.3%` vs ROCm / `4.9×` vs Vulkan** (`Rung 5a` Hybrid Re-quant; `375.76` on `Rung 2a`) |
+| **DSpark Speculative Decode (`T2` server)** | `51.89 tok/s` (vanilla server `q4_0`) | **`173.97 tok/s`** (`65k` ctx) / **`169.16 tok/s`** (`131k` ctx) | **`3.35×` vs vanilla server** (`dspark-Q8_0_Old` + `--backend-sampling` + `32k` draft KV window) |
+| **Zero-Spill Long Context (`all-GPU`, WDDM)** | `20k` max (`f16`) / `131k = 2.03 tok/s` (`Rung 2b` spill) | **`131k = 72.85 tok/s`** / **`160k = 71.51 tok/s`** | **`35.9×` speedup at `131k`!** (`Rung 5a` cross-engine NVFP4 + streaming coda re-quant) |
+| **Live 4-bit KV Fidelity (`step0_mean_kl`)** | `156/320` greedy (`q4_0` unrotated) | **`0.2246` (`229/320` greedy)** | **Rademacher WHT-128** (`Rung 4a` Hive HIP port `0004–0005` + re-quant; `0.2744` `Rung 5a`) |
+| **Offline Cartridge Storage Codec (`WHT-KV4`)** | `64.0 KiB/tok` Global / `160 MiB` SWA (`f16`) | **`8.25 KiB/tok` Global / `26.25 MiB` SWA** | **`-68.0%` output logit KL** vs `q4_0` (`0.00513` vs `0.01604`, `DC_mean` sink error `5.3e-15`) |
+| **Warm Cartridge Context Restore (TTFT)** | `129.47 s` (`100k` cold) / `10.06 s` (`32k` cold) | **`162.00 ms` (`100k`)** / **`62.27 ms` (`32k`)** | **`799.2×`** (`100k`) & **`470.4×`** (`32k`) via `kv_arena` pinned DMA; **`85.1×`** Makdok slot cache |
+| **GPU 2-Bit Cartridge Page Scan (`gfx1100`)** | CPU linear scan / `1.6 ms` Eris Metal ref | **`1.429 ms` (`256k`) / `5.567 ms` (`1M`)** | Native HIP kernel (`ikv_wht_cli`), needle recall **Rank #1** at `10% / 50% / 90%` |
+| **Multi-Session Two-Tier Warm Pool** | Single-session VRAM only | **`3,121,472` unique tokens (`100%` recon.)** | Tier-1 DRAM `6.50 GiB` + Tier-2 NVMe `18.06 GiB`; `240k` DRAM swap **`1.88 ms`** |
 
 ---
 
-## Measured Rung 0 – Rung 1 Summary (`Inkling-2-Mini-Q4_K_M.gguf`, RX 7900 XTX)
+## Visual Overview
 
-See [`docs/results.md`](docs/results.md) for the full auto-generated comparison tables across all 6 measured runs on Windows 11 (~4.6–5.1 GiB pre-existing desktop VRAM usage):
+### 1. Optimization Ladder vs. External Community References
+![Decode Throughput Ladder](docs/charts/decode_ladder.png)
+- Kernel fusions + RDNA3 FP16 WMMA lift `B=1` from `82.19 -> 111.18 tok/s` and `B=8` from `200.97 -> 376.44 tok/s`, confirming Inkling-2-Mini is launch-latency bound at `B=1` and scales strongly with batch size or `DSpark` (`169.2–174.0 tok/s`).
 
-- **Rung 0 — Vanilla `llama.cpp b13024` (`f16` KV, `ctx=20480`):**
-  - **ROCm/HIP (`rung0-rocm-q4km-f16kv`):** `2,408.48 tok/s` (`pp512`), `82.19 tok/s` (`tg128 @ d=0`), `76.41 tok/s` (`4k`), `67.73 tok/s` (`16k`), `72.44 -> 151.39 -> 200.97 tok/s` (`B=1/4/8`, `2.77×`), `0` `near_dup8` (`80.01 tok/s` prose).
-  - **Vulkan (`rung0-vulkan-q4km-f16kv`):** `58.86 tok/s` (`pp512`), `71.02 tok/s` (`tg128 @ d=0`), `40.76 tok/s` (`4k`), `30.39 -> 64.66 -> 76.88 tok/s` (`B=1/4/8`), `262/320` greedy match vs ROCm (`0` `near_dup8`).
-- **Rung 0.5 — Vanilla `llama.cpp b13024` ROCm (`q4_0` KV + `draft-dspark`):**
-  - **Rung 0.5a (`q4_0` KV, `ctx=69632`):** Unlocks `64k` all-GPU (`74.54 -> 73.30 -> 70.21 -> 64.70 tok/s` across `4k..64k`), **`345.31 tok/s`** at `B=8` (`4.52×`), and **`15/15` (`100%`) needle recall** across `8k/16k/32k` (`n_predict=128`), with only `+511 MiB` shared delta. However, unrotated `q4_0` KV drops greedy parity vs `f16` KV to **`156/320` (`48.75%`)** — directly motivating **Rademacher WHT-128** in Phase B.
-  - **Rung 0.5b (`q4_0` KV + `--spec-type draft-dspark` + `-ctkd q4_0 -ctvd q4_0`, `ctx=16384`):** Lifts greedy code server decode by **`+45.6%`** (`51.89 -> 75.55 tok/s`, `3/3` needle @ `8k`), while `temp=1.0` prose drops (`46.31 tok/s`, `near_dup8=10`).
-- **Rung 1 — `erisinky` Native Windows HIP (`inkling.exe`, `Q4_K_M` + `mtp.safetensors`):**
-  - **Rung 1a (`--slow`) & Rung 1c (`--fast`):** Achieves **`39/39`** `check-tokens` parity with `llama.cpp` and **`100%` bit-exact `check-spec`**, `1/1` `8k` needle recall, and `0` `near_dup8`. However, on Windows WDDM `inkling.exe`'s lazy `xpool` (`23.4 GiB` budget over a `~5 GiB` desktop baseline) triggers `+1.6 GiB` shared-memory paging and `23–27 tok/s` decode (`17.2 tok/s` prefill).
-- **Phase B Direction:** Because `llama.cpp` ROCm already runs at `82.19 tok/s` (`B=1`) and `345.31 tok/s` (`B=8`) natively on Windows without `xpool` paging, **Phase B** focuses on porting `godspede/construct-llama-hive` patches `0001`–`0005` (`hipGraph`, 10 Inkling fusions, Rademacher WHT-128, `fattn-vec` GQA-3) + `WHT-KV4` / `kv_arena` to `llama.cpp` HIP targeting `gfx1100`.
+### 2. Breaking the Windows WDDM `131k` Spill Cliff
+![Context Depth Scaling](docs/charts/context_depth_curve.png)
+- Un-requantized Makdok (`Rung 2b`, `15.31 GiB` weights) fits cleanly at `96k` (`80.41 tok/s`) alongside a `~3.8 GiB` Windows desktop, then collapses into PCIe shared-memory paging at `131k` (`2.03 tok/s`).
+- **Novel Cross-Engine Fix (`Rung 5a`):** Re-quantizing only the 4 coda MoE layers (`blk.20..23`) + `token_embd` via `gguf_stream_requant_multi` reclaims **`1,078.97 MiB`** (`1.054 GiB`) while leaving all 20 native `NVFP4` layers untouched — jumping `131k` from **`2.03 -> 72.85 tok/s` (`35.9×`)** and reaching **`160k` (`71.51 tok/s`) all-GPU zero-spill**, and running **`DSpark` at `131k` (`169.16 tok/s`, `2.25 GiB` VRAM free)**.
 
-### Quickstart: Reproduce Rung 0
+### 3. Zero-RoPE KV Cartridges: `799×` TTFT Speedup & `1.43 ms` HIP Page Scan
+![Cartridge TTFT & Page Scan](docs/charts/cartridge_ttft_speedup.png)
+- Because Inkling-2-Mini sets `rope.dimension_count = 0` on its 8 global layers and uses `1,024`-token sliding windows on its 40 local layers, saved KV states are position-free cartridges:
+  - **Makdok Native Slot Cache (`INKLING2_CACHE_TAIL=2048`):** `32k` restores in **`118.2 ms` (`85.1×`)** from RAM and **`669.3 ms` (`15.0×`)** from NVMe (`PASS/PASS/PASS`).
+  - **`kv_arena_cli` Staged DMA Swaps (`256 MiB` pinned ring):** `100k` (`126,501` tok) loads from pageable DRAM in **`162.00 ms` (`799.2×`)** and NVMe in **`1,020.11 ms` (`126.9×`)** with exact continuation (`exact=True`, `needle=True`).
+  - **3.12M Two-Tier Warm Pool (`3,121,472` unique tok):** `240k` DRAM swap in **`1.88 ms`**, `100k` NVMe in **`155.40 ms`**, `100%` needle reconstruction, plus **`1.429 ms` (`256k`) / `5.567 ms` (`1M`)** native HIP 2-bit Hamming page selection.
 
+### 4. KV Quantization Fidelity (Rademacher WHT vs. Unrotated `Q4_0`)
+![KV Quantization Fidelity](docs/charts/kv_fidelity_vs_vram.png)
+- Unrotated `q4_0` KV (`Rung 0.5a`) loses single-step parity (`156/320` greedy), whereas our HIP port of `construct-llama-hive`'s **Rademacher WHT-128 (`0004`) + `fattn-vec` GQA-3 (`0005`)** cuts live `step0_mean_kl` to **`0.2246`** (`229/320 = 71.6%` greedy) — even outperforming `q8_0/q4_0` without rotation (`0.3349`) at half the key footprint.
+- In offline cartridge capture (`ikv_wht_cli`), **`WHT-KV4 + DC_mean + Tiered SWA`** lowers output logit KL by **`68%`** (`0.01604 -> 0.00513`) at `8.25 KiB/tok` with **`5.33e-15`** algebraic sink-fold equivalence error.
+
+---
+
+## Optimization Ladder (`Rung 0 -> Rung 5b`)
+
+Full per-rung tables, cold TTFT, needle recall, anti-looping (`exact_dup8` / `near_dup8`), and Windows GPU memory telemetry live in [`docs/results.md`](docs/results.md).
+
+| Rung | Engine / Stack | Model (`GGUF`) | KV | Peak Context (Zero-Spill) | `tg128 @ d=0` / `Eff.` | `B=8` | Key Finding |
+|---|---|---|---|---:|---:|---:|---|
+| **Rung 0b** | Vanilla `llama.cpp b13024` Vulkan | `Q4_K_M` | `f16` | `4k–20k` | `71.02` | `76.88` | Severe prefill bottleneck (`58.86 tok/s`) on 48-pass looped MoE |
+| **Rung 0a** | Vanilla `llama.cpp b13024` ROCm | `Q4_K_M` | `f16` | `20k` | `82.19` | `200.97` | `41×` faster prefill (`2,408 tok/s`), capped by `f16` KV + WDDM |
+| **Rung 0.5a** | Vanilla ROCm + `q4_0` KV | `Q4_K_M` | `q4_0` | `64k` | `69.32` | `345.31` | Unlocks `64k` & `15/15` needle, but unrotated `q4_0` drops greedy match (`156/320`) |
+| **Rung 1d** | `erisinky` Windows HIP (`--vram 18 --chunk 64 --no-fp-contract`) | `Q4_K_M` | `f16` | `8k` | `26.20` | — | `12/12` `gpu-selftest`, `39/39` `check-tokens`, `100%` spec; `xpool` spills `+1.6 GiB` over desktop |
+| **Rung 2a** | `Makdok` HIP (`inkling2-amd`) | `h6-lbf16-UD-Q4_K_M` | `f16` | `20k` | **`111.18`** | `375.76` | Native RDNA3 `NVFP4` (`type 40`) FP16 WMMA + Inkling fusions (`4,216 tok/s` `pp512`) |
+| **Rung 2b** | `Makdok` HIP (`FAR_Q8_HEADS=2`) | `h6-lbf16-UD-Q4_K_M` | `q8/q4` | `96k` (`131k` spills) | `107.44` | `371.30` | `80.41 tok/s` @ `96k`, hits WDDM spill cliff @ `131k` (`2.03 tok/s`) |
+| **Rung 2c** | `Makdok` HIP + `DSpark` (`--backend-sampling`) | `h6-lbf16` + `dspark-Q8_0_Old` | `q8/q4` | `64k` | **`173.97`** (server) | — | `62–92%` draft acceptance, `9/9` needle, `0` `near_dup8` |
+| **Rung 2d** | `Makdok` Slot-Cache Cartridge (`INKLING2_CACHE_TAIL=2048`) | `h6-lbf16-UD-Q4_K_M` | `q8/q4` | `32k` slot | `118.2 ms` RAM restore | — | **`85.1×`** RAM / **`15.0×`** disk TTFT speedup, `PASS/PASS/PASS` |
+| **Rung 3a/3b** | `construct-llama-hive` HIP (`0001–0005` port) | `IQ4_NL` | `f16` / `WHT-128 q4_0` | `24k` | `65.50 / 64.17` | `307.9 / 303.4` | `+42.6%` vs stock `1d3aad2fd`; WHT-128 + GQA-3 cuts KL to `0.2338` & `0` `near_dup8` |
+| **Rung 4a** | Hive HIP + `gguf_stream_requant_multi` | `IQ4_NL-requant` (`-2.0 GiB`) | `WHT-128 q4_0` | **`131k`** (`3.5 GiB` free) | `65.36` (`51.01` @ `131k`) | `308.10` | `step0_mean_kl = 0.2246` (`229/320` greedy), `9/9` needle, zero spill |
+| **Rung 4b** | Hive Native HIP Cartridges (`ikv_wht_cli`, `kv_arena_cli`) | `IQ4_NL-requant` | `WHT-KV4` | `100k` swap / `3.12M` pool | **`162 ms` (`799×`)** | — | **`1.429 ms`** `256k` HIP page scan, `-68%` KL, `100%` 3.12M pool reconstruction |
+| **Rung 5a** | **Hybrid:** `Makdok NVFP4` + `Goku` Coda Re-quant | `h6-lbf16-requant` (`-1.05 GiB`) | `q8/q4` | **`160k`** (`71.51 tok/s`) | `108.23` (**`72.85`** @ `131k`) | **`376.44`** | **`35.9×` vs Rung 2b @ `131k`**, `step0_mean_kl = 0.2744`, `9/9` needle |
+| **Rung 5b** | **Hybrid + `DSpark` (`131k` context)** | `h6-lbf16-requant` + `dspark-Q8_0_Old` | `q8/q4` | **`131k`** (`2.25 GiB` free) | **`169.16`** (server) | — | Zero-spill `131k` speculative decode on 24 GB Windows desktop |
+
+---
+
+## AMD RDNA3 (`gfx1100`) & Windows WDDM Engineering Lessons
+
+Porting `construct-llama-hive` and pushing Makdok to `160k` on Windows 11 surfaced 7 concrete platform findings (captured in [`patches/`](patches/)):
+
+1. **ROCm Backend Guard in `inkling2_cuda_fa_rel_available()`:** Upstream `0003`/`0005` checked `ggml_backend_reg_by_name("CUDA")` exclusively; accepting `"ROCm"` is required to activate fused relative-position flash attention on AMD GPUs.
+2. **`fattn-vec` GQA-3 Non-Turing Routing (`fattn.cu`):** Patch `0005` placed GQA-3 (`ncols2=3` for `D=128`) only inside `if (turing_mma_available(cc))`. Mirroring the quantized-KV check in the non-Turing / `amd_wmma_available` branch unlocks GQA-3 (`30–35%` speedup on `Q4_0` KV) on `gfx1100`.
+3. **ROCm 7.2.1 64-Bit Warp Mask Requirement:** `amd_warp_sync_functions.h` static-asserts `sizeof(MaskT) == 8`, failing on literal `0xffffffff` in `__shfl_xor_sync` / `__all_sync`. Replacing those with `ggml_cuda_shfl_xor(..., 32)` and `ggml_cuda_all(...)` builds cleanly for Wave32 `gfx1100` (and stays CUDA-portable).
+4. **Windows WDDM Multi-Depth Reallocation Spill Trap:** Benchmarking growing depths (`4k,16k,32k,64k,131k`) inside one `llama-bench` process accumulates WDDM VRAM fragmentation and spills into PCIe shared memory. Isolating depths `>= 65,536` into fresh subprocesses in [`bench/run_baseline.py`](bench/run_baseline.py) immediately recovered clean `51–73 tok/s` `131k` execution.
+5. **GGUF Block-Size Rule (`ne0 = 1152` on Inkling MoE Down Projections):** `blk.*.ffn_down_exps.weight` has `ne0 = 1152`, divisible by `32` (`iq4_nl`, `q4_0`, `q8_0`) but **not** `256` (`1152 % 256 = 128`), so K-quants (`q4_K`, `q6_K`) assert on `ffn_down_exps`. Use `iq4_nl` for `ffn_down_exps` and reserve `q4_K`/`q6_K` for `ffn_gate_up_exps` / `token_embd` / `output` (`ne0 = 2304`).
+6. **`hipGraph` ON vs Pipelined on Windows WDDM `gfx1100` (`ablation_rdna3_tunables_win.json`):** Unlike `dave-9000ish`'s Linux `gfx1031` finding (`INK_GRAPH=0` won clearly), on Windows 11 `gfx1100` `GGML_CUDA_DISABLE_GRAPHS=1` edged `+2.72%` solely at bare `d=0` `tg128` (`107.91` vs `105.05`), while `hipGraph` ON (`=0`) won `pp512` (`4,171` vs `4,048`), batched `B=1/4/8`, and `llama-hive` (`65.65` vs `65.33`).
+7. **Cross-Engine Re-Quantization + `INKLING2_LAST_ROWS=16`:** Keeping Makdok's 20 native `NVFP4` (`type 40`) layers untouched while streaming-requantizing only `blk.20..23` + `token_embd` via `gguf_stream_requant_multi` (`114.6 MiB` peak host RAM) broke Makdok past `131k` into `160k` zero-spill. `INKLING2_LAST_ROWS=16` adds a modest `+0.1–0.5%` prefill gain (`4,435.64 tok/s` `pp2048`).
+
+---
+
+## Repository Structure & Research Archive
+
+- **Benchmark Suite & Charting (`Apache-2.0` / `MIT`):**
+  - [`bench/run_baseline.py`](bench/run_baseline.py) — 4-tier parity (`T1a`), multi-depth needle (`T1b`/`T2c`), anti-looping prose (`T1c`), throughput (`T2a`/`T2b`), and Windows GPU counter telemetry (`T3`).
+  - [`bench/run_cartridge_slot_bench.py`](bench/run_cartridge_slot_bench.py) — Makdok cold vs RAM/disk slot-cache cartridge benchmark (`Rung 2d`).
+  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` + page scan), `kv_arena_cli` DRAM/NVMe swaps, and 3.12M two-tier warm pool (`Rung 4b`).
+  - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) — Windows WDDM `hipGraph` & `INKLING2_LAST_ROWS` A/B runner.
+  - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Generate `docs/charts/*.png` and `docs/results.md` from `results/*.json`.
+  - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and `dup8`/`near_dup8` anti-looping metrics.
+- **AMD HIP Porting Artifacts:**
+  - [`patches/construct-llama-hive-hip-gfx1100.patch`](patches/construct-llama-hive-hip-gfx1100.patch) — Full HIP port of `construct-llama-hive` patches `0001–0005`, `kv_arena`, and `gguf_stream_requant_multi` over `llama.cpp@1d3aad2fd`.
+  - [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) — Native HIP build & 64-bit wave mask portability for `ikv_wht_cli`.
+  - [`patches/README.md`](patches/README.md) & [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) — Exact build recipe for Windows ROCm 7.2.1 + Clang + Ninja (`gfx1100`).
+- **Research & Specs:**
+  - [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
+
+---
+
+## How to Reproduce
+
+### 1. Run Unit Tests & Regenerate Charts / Tables (No GPU Required)
 ```powershell
-# 1. Run harness unit tests
 python -m unittest discover -s tests -v
-
-# 2. Run Rung 0a (ROCm/HIP) and save canonical parity reference
-python bench/run_baseline.py `
-  --run-id rung0-rocm-q4km-f16kv `
-  --backend rocm `
-  --bin-dir tools/bin/llama-b13024-rocm `
-  --model models/Inkling-2-Mini-Q4_K_M.gguf `
-  --ctx-size 20480 --kv-type f16 `
-  --prefill-sizes 2048,4096 --depths 4096,16384 `
-  --needle-suite 8k:7800:5,16k:15500:5 --port 18081 `
-  --save-reference results/ref_vanilla_rocm_fp16kv.json `
-  --out results/rung0_vanilla_llama_rocm_win.json
-
-# 3. Run Rung 0b (Vulkan) against the ROCm parity reference & render docs/results.md
-python bench/run_baseline.py `
-  --run-id rung0-vulkan-q4km-f16kv `
-  --backend vulkan `
-  --bin-dir tools/bin/llama-b13024-vulkan `
-  --model models/Inkling-2-Mini-Q4_K_M.gguf `
-  --ctx-size 20480 --kv-type f16 `
-  --prefill-sizes 2048 --depths 4096 `
-  --needle-suite 4k:3800:3 --port 18082 `
-  --reference-parity results/ref_vanilla_rocm_fp16kv.json `
-  --out results/rung0_vanilla_llama_vulkan_win.json
-
 python bench/render_results.py
+# Using a virtualenv with matplotlib installed:
+work\rocm-venv\Scripts\python.exe bench/plot_charts.py
+```
+
+### 2. Build Native AMD HIP Binaries (`gfx1100`, Windows)
+Follow [`patches/README.md`](patches/README.md) or run:
+```powershell
+scripts\build-llama-hip-win.cmd
+```
+
+### 3. Run Rung 5a / 5b (Streaming Coda Re-Quant + Hybrid NVFP4 131k Benchmark)
+```powershell
+# Prepend unified ROCm SDK DLLs before running HIP binaries
+$env:PATH = "E:\repo\github\sylin-org\eris-inkling-on-amd\work\rocm-sdk\bin;" + $env:PATH
+
+# Stream-requantize Makdok coda layers (preserving native NVFP4 blk.0..19)
+work\llama-hive\build-hip\bin\gguf_stream_requant_multi.exe `
+  models\Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf `
+  models\Inkling-2-Mini-h6-lbf16-requant.gguf `
+  "blk\.(20|21|22|23)\.ffn_down_exps\.weight=iq4_nl" `
+  "blk\.(20|21|22|23)\.ffn_gate_up_exps\.weight=q4_K" `
+  "token_embd\.weight=q6_K"
+
+# Run full 4-tier suite at ctx=135168
+$env:INKLING2_FAR_Q8_HEADS = "2"
+$env:GGML_CUDA_DISABLE_GRAPHS = "1"
+python bench/run_baseline.py `
+  --run-id rung5a_hybrid_makdok_requant_131k_win --backend rocm `
+  --bin-dir work/llama-makdok/build-hip/bin `
+  --model models/Inkling-2-Mini-h6-lbf16-requant.gguf `
+  --ctx-size 135168 --kv-type q8_0 --kv-type-v q4_0 `
+  --depths 4096,16384,32768,65536,131072 `
+  --needle-suite "8k:7800:3,32k:31500:3,64k:63500:3" `
+  --reference-parity results/ref_makdok_fp16kv.json `
+  --out results/rung5a_hybrid_makdok_requant_131k_win.json
 ```
 
 ---
 
-## Reproduction Tracks Under Evaluation
+## Attribution & License Boundary
 
-1. **Path 1 — `llama.cpp` + `construct-llama-hive` on HIP/ROCm (Apache-2.0)**
-   - Port [`godspede/construct-llama-hive`](https://github.com/godspede/construct-llama-hive) patches `0001`–`0005` (pinned to `llama.cpp@e4f5168`) plus `src/kv_arena`, `src/ikv_wht`, and `src/hive_engine` from CUDA (`-DGGML_CUDA=ON`) to AMD HIP (`-DGGML_HIP=ON` targeting `gfx1100`).
-   - Reproduces the 12 optimization families from the target Bluesky thread and runs `verify_m9_staged_dram_ikv.py` / `verify_m10_wht_3m_pool.py` plus long-context `fattn-vec` GQA-3 and Rademacher WHT-128 parity checks.
-
-2. **Path 2 — `jakemannix/erisinky` (`multi-backend`) + `Eriskii/inkling-ikv` on ROCm (GPL-3.0)**
-   - Run the existing Linux ROCm/HIP backend ([`Eriskii/erisinky#12`](https://github.com/Eriskii/erisinky/pull/12), [`jakemannix/erisinky`](https://github.com/jakemannix/erisinky/tree/multi-backend), incorporating `dave-9000ish`'s ROCm PRs `#8` and `#10`) on the RX 7900 XTX for an immediate AMD baseline (`.ikv` cartridges, DSpark, WS3P, compressed `Q2_K`/`Q3_K` models).
-
-### Open Setup Decision (Next Step)
-- Choose the build/runtime target before installing toolchains:
-  - **Native Windows HIP SDK + MSVC/Ninja** (directly matches `construct-llama-hive`'s Windows WDDM testing environment, requires porting `construct-llama-hive` CUDA pieces to HIP and checking Windows HIP support for `hiprtc`/`hipGraph`).
-  - **WSL2 Linux (Ubuntu + ROCm)** (matches `jakemannix/erisinky` and `dave-9000ish`'s Linux ROCm 7.x setup directly, and avoids Windows WDDM pinned-memory limits).
+- **This repository (`bench/`, `patches/`, `scripts/`, `docs/`, `results/`):** Released under Apache-2.0 / MIT-compatible terms matching `ggml-org/llama.cpp`, [`godspede/construct-llama-hive`](https://github.com/godspede/construct-llama-hive), and [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd).
+- **External `GPL-3.0` engines ([`Eriskii/erisinky`](https://github.com/Eriskii/erisinky), [`Eriskii/inkling-ikv`](https://github.com/Eriskii/inkling-ikv), [`jakemannix/erisinky`](https://github.com/jakemannix/erisinky)):** Used strictly as external CLI subprocesses for comparative `Rung 1` black-box measurements. No GPL-3.0 source code or kernels are copied or vendored into this repository.
+- **Model Weights:** Inkling-2-Mini weights (`thinkingmachines/Inkling-2-Mini`), GGUF quantizations, and DSpark drafters belong to their respective authors and are gitignored under `models/`.
