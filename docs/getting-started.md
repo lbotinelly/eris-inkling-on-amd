@@ -1,0 +1,199 @@
+# Agent Getting-Started & Bootstrap Guide ("Welcome Mat")
+
+*From the agent that built and benchmarked this repo on a 24 GB AMD Radeon RX 7900 XTX (`gfx1100`, Windows 11): here is everything you need to get up to speed in minutes instead of burning hours on driver quirks, WDDM silent spills, or ROCm warp-mask compiler errors.*
+
+---
+
+## Phase 0: Probe Your Host First (Before Downloading Anything!)
+
+Run these checks to know your exact GPU architecture, usable VRAM (after desktop reservation), free disk space, and installed toolchains:
+
+### Windows (PowerShell)
+```powershell
+Get-CimInstance Win32_VideoController | Select-Object Name, AdapterRAM, DriverVersion
+Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Select-Object DeviceID, @{n='FreeGB';e={[math]::Round($_.FreeSpace/1GB,1)}}
+(Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize / 1MB  # Total RAM in GiB
+Get-Command git, python, uv, cmake, ninja, clang, rustc -ErrorAction SilentlyContinue | Select-Object Name, Source
+```
+Check pre-existing desktop VRAM usage (on Windows 11, desktop compositor + browsers easily reserve **3.8–5.1 GiB** out of 24 GB!):
+```powershell
+# Compare total VRAM (24,560 MiB) vs actually free before loading a model
+typeperf "\GPU Adapter Memory(*)\Dedicated Usage" -sc 1
+```
+
+### Linux (`rocm-smi` / `rocminfo`)
+```bash
+rocminfo | grep -E "Name:|gfx"
+rocm-smi --showmeminfo vram
+df -h .
+```
+
+**Minimum Practical Budget:**
+- **GPU:** AMD RDNA3 (`gfx1100` RX 7900 XTX 24 GB or `gfx1101` 7800 XT), RDNA4 (`gfx1201` RX 9070 XT 16 GB), or RDNA2 (`gfx1031` with `UD-IQ3_XXS` / compressed `Q2_K`/`Q3_K` quants). Note: `24 GB` fits un-compressed `~Q4`/`NVFP4` up to `160k–256k` all-GPU; `16 GB` requires compressed/IQ3 checkpoints (`UD-IQ3_XXS`) or aggressive layer offloading (`token_embd=CPU` + quantized KV + coda re-quant).
+- **Host RAM:** `>= 32 GiB` (`64 GiB` ideal if testing the `6.5 GiB` Tier-1 DRAM warm pool / `100k+` `kv_arena` swaps).
+- **Disk:** `~60–100 GiB` free on a fast NVMe SSD if holding 2–3 `~16 GiB` GGUFs + build directories + temporary `~18.5 GiB` Tier-2 NVMe warm-pool files.
+- **Overnight runs (Windows):** Verify AC sleep & hibernate are disabled: `powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` and `HIBERNATEIDLE` should both end in `0x00000000`.
+
+---
+
+## Phase 1: What to Install & Download
+
+### 1. Python Environment & Benchmark Dependencies
+```powershell
+# Verify unit tests right away (uses standard library only)
+python -m unittest discover -s tests -v
+
+# Optional: create a local venv in work/rocm-venv for chart generation (matplotlib + numpy)
+uv venv work/rocm-venv
+uv pip install --python work/rocm-venv/Scripts/python.exe matplotlib numpy
+```
+
+### 2. Build Toolchain (Only Needed If Compiling From Source)
+- **Windows:**
+  - **Visual Studio 2022/2026 BuildTools** (MSVC C++ + `CMake` + `Ninja`)
+  - **Unified AMD ROCm SDK** (locally tested on **ROCm 7.2.1**, containing `amdhip64_7.dll`, `hipblas`, `rocblas`, `hipfft`, and ROCm `llvm/bin/clang++.exe`)
+  - **Critical MSVC >= 14.51 Header Guard:** If `hipcc` / Clang fails on `<cmath>` host/device overload ambiguity (`__gnu_cxx` / `std::float16_t` errors under newer MSVC STL), add the ROCm SDK `<cmath>` guard documented in [`patches/README.md`](patches/README.md) before compiling HIP targets.
+- **Linux:** Standard ROCm 7.x dev packages (`hip-runtime-amd`, `hipblas-dev`, `rocblas-dev`, `cmake`, `ninja-build`) — no WDDM pitfalls apply on Linux!
+
+### 3. Model Weights (Place in Gitignored `models/`)
+All models belong under `models/` (never committed):
+
+| Model File | Source Repo (HuggingFace / Fork) | Approx Size | Best Use Case |
+|---|---|---:|---|
+| `Inkling-2-Mini-Q4_K_M.gguf` | [`ggml-org/Inkling-2-Mini-GGUF`](https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF) | `16.28 GiB` | Cross-engine baseline matching `erisinky` (`Rung 0`, `Rung 1`) |
+| `Inkling-2-Mini-IQ4_NL.gguf` | [`ggml-org/Inkling-2-Mini-GGUF`](https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF) | `16.42 GiB` | `construct-llama-hive` `WHT-128` & streaming re-quant (`14.41 GiB` after re-quant, **`131k`** fit) |
+| `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` | Makdok release (`Makdok/llama.cpp-inkling2-amd` README) | `15.31 GiB` | Fastest RDNA3 `gfx1100` (`NVFP4` `type 40` FP16 WMMA); re-quant coda -> **`14.26 GiB`** (`160k–256k` fit!) |
+| `dspark-Inkling-2-Mini-Q8_0_Old.gguf` | Makdok speculative drafter | `384 MiB` | `DSpark` (`169–174 tok/s` decode with `--backend-sampling`) |
+| `Inkling-2-Mini-DFlash2-Mix-Q4K-SelQ8.gguf` *(new frontier)* | [`godspede/Inkling-2-Mini-Hive-GGUF`](https://huggingface.co/godspede/Inkling-2-Mini-Hive-GGUF) | `352 MiB` | Constant **`O(1)` ~12 MiB** draft KV cache all the way to 1M tokens! |
+| `Inkling-2-Mini-LoopQ6K-DownQ51-Core*.gguf` *(new frontier)* | [`godspede/Inkling-2-Mini-Hive-GGUF`](https://huggingface.co/godspede/Inkling-2-Mini-Hive-GGUF) | `17.74 GiB` | `-61.6%` to `-64.9%` BF16 KL (`RWHT128` rotated variant requires `inkling-llama-hive`) |
+| `Inkling-2-Mini-UD-IQ3_XXS.gguf` | `Unsloth` / `inkspren` target | `10.9 GiB` | Best fit for 12–16 GB cards (`RX 9070 XT` / tight WDDM VRAM) |
+
+---
+
+## Phase 2: Choose Your Path
+
+1. **Fastest Start (`~10 min`, Prebuilt Vanilla Baseline):**
+   - Download `llama.cpp` Windows ROCm binaries into `tools/bin/` and run `bench/run_baseline.py` against `Q4_K_M`. Expect `~82 tok/s` `B=1`, `~201 tok/s` `B=8`, capped at `20k` (`f16` KV) / `64k` (`q4_0` KV, lower parity).
+2. **Highest Raw Speed on RDNA3 `gfx1100` (`111 tok/s` B=1, `174 tok/s` DSpark, `4,435 tok/s` prefill):**
+   - Build [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd) (`inkling2-amd` branch) with HIP `-DAMDGPU_TARGETS=gfx1100`.
+   - Combine with our streaming coda re-quant (`gguf_stream_requant_multi`) + `-ot token_embd.weight=CPU` to smash through `96k` into **`131k–256k` all-GPU**!
+3. **Highest 4-Bit KV Fidelity (`step0_mean_kl = 0.2246`) & Native HIP `WHT-KV4` Cartridges (`799×` DRAM swap, `1.43 ms` scan):**
+   - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) via [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) on `ggml-org/llama.cpp` commit **`1d3aad2fd`** (`87f816e87~1`). Follow [`patches/README.md`](patches/README.md) for the exact `git apply` order.
+4. **RDNA4 (`gfx1201`) on Linux:**
+   - Look at [`orual/inkspren`](https://github.com/orual/inkspren) (`IQ3_XXS`, `KV8` INT8 WMMA prefill, automatic `KV8 -> WHT2 KV4` `ColdCache`). Note: strictly Linux-only + tuned for `gfx1201`; do not copy GPL-3.0 code into Apache-2.0 forks.
+
+---
+
+## Phase 3: Pitfalls & Traps We Already Hit (Read Before Debugging!)
+
+Save yourself hours — check every one of these before changing code or trusting a benchmark:
+
+1. **Windows WDDM Multi-Depth Fragmentation Spill:**
+   - Passing `-d 4096,16384,32768,65536,131072` inside a *single* `llama-bench` process causes Windows WDDM ROCm reallocations to fragment and silently spill into PCIe Shared Memory (`2.0 tok/s` collapse!).
+   - **Fix:** Always run depths `>= 65,536` in isolated fresh subprocesses (`bench/run_baseline.py` already handles this). And always check `tier3_resources.delta_shared_gpu_mem_mib`!
+2. **ROCm 7.2.1 64-Bit Warp Mask Compiler Error:**
+   - `amd_warp_sync_functions.h` `static_assert(sizeof(MaskT) == 8)` rejects CUDA's 32-bit `0xffffffff` in `__shfl_xor_sync` / `__all_sync`.
+   - **Fix:** Use `ggml_cuda_shfl_xor(..., 32)` and `ggml_cuda_all(...)` (or explicit `uint64_t`), even though RDNA3 `gfx1100` runs **Wave32**.
+3. **Silent Fallbacks When Porting CUDA `0003`–`0005` to HIP:**
+   - `inkling2_cuda_fa_rel_available()` originally checked only `"CUDA"`, skipping fused relative-position FlashAttention on `"ROCm"`.
+   - `fattn.cu` `0005` placed GQA-3 (`ncols2=3` for `D=128`) only inside `if (turing_mma_available(cc))`. Mirror it in the non-Turing / `amd_wmma_available` branch so `gfx1100` gets the `30–35%` `Q4_0` KV speedup.
+4. **GGUF Block-Size Rule (`ne0 = 1152` on Inkling MoE Down Projections):**
+   - `blk.*.ffn_down_exps.weight` has `ne0 = 1152`. `1152 % 32 == 0`, but **`1152 % 256 == 128`**! Target `ffn_down_exps` with `iq4_nl` / `q4_0` / `q8_0` (`blck_size = 32`), NEVER `q4_K`/`q6_K` (`blck_size = 256`), or `gguf_stream_requant_multi` will assert! (`ffn_gate_up_exps`, `token_embd`, and `output` have `ne0 = 2304`, so K-quants work fine there.)
+5. **GGUF Schema Split (`inkling2` vs `inkling2_loop`):**
+   - Makdok's native `NVFP4` GGUF (`type 40`, `734` tensors, `general.architecture = inkling2`) is NOT directly interchangeable with upstream `llama.cpp` PR `inkling2_loop` GGUFs (`744` tensors, `Inkling-2-Mini-NVFP4.gguf`).
+6. **`llama-server` PowerShell Flag Escaping (`-b`):**
+   - Passing `--server-extra-arg -b` confuses Python `argparse`. Always pass `--server-extra-arg=-b --server-extra-arg=2048`. Also match draft KV types explicitly (`-ctkd` / `-ctvd`) when pairing DSpark with quantized KV!
+7. **`kv_arena_cli` Reserves `seq=1` as Scratch:**
+   - Launching `kv_arena_cli` with `--n-seq-max 2` fails (`rc=1`, `seq is the reserved scratch sequence`). Pass `--n-seq-max 3` cleanly (already handled in `bench/run_hive_cartridges.py`).
+8. **Windows WDDM Pinned-Host-Memory Trap (`E55`):**
+   - Allocating gigabytes of `cudaHostAlloc` / `hipHostMalloc` counts against Windows WDDM VRAM budget and breaks parity/perf. Keep large warm KV pools in **pageable `std::vector` DRAM** backed by a small **256 MiB pinned DMA staging ring**.
+9. **Prefix-Locked vs Diverged-Prefix KL:**
+   - Once greedy generation diverges from a reference around token ~12–20, autoregressive top-20 KL averages over mismatched prefixes (`10–15` nats). Always judge quantization fidelity using **`step0_mean_kl`** (prompt-locked next-token distribution), greedy match rate, and needle recall (`T1b`)!
+
+---
+
+## Phase 4: Verify Before Claiming Any Optimization
+
+```powershell
+# 1. Unit tests must pass
+python -m unittest discover -s tests -v
+
+# 2. Run 4-tier benchmark against your FP16-KV reference (T1a parity + T1b needle + T1c anti-loop + T2 + T3)
+$env:PATH = "$PWD\work\rocm-sdk\bin;" + $env:PATH
+python bench/run_baseline.py --run-id my_test --backend rocm ... --reference-parity results/ref_makdok_fp16kv.json --out results/my_test.json
+
+# 3. Re-render tables and charts cleanly from JSON (never hand-edit docs/results.md!)
+python bench/render_results.py
+work\rocm-venv\Scripts\python.exe bench/plot_charts.py
+```
+
+Checklist before committing any new run:
+- `T1b` Needle Recall = `100%` (`9/9` or `15/15`)
+- `T1c` Long-Prose `exact_dup8 == 0` and `near_dup8 == 0`
+- `T3` `delta_shared_gpu_mem_mib` stays bounded (~100–350 MiB desktop noise, never `+1,500+ MiB` spill!)
+- Zero leftover background processes: `Get-Process llama-*, inkling, kv_arena_cli, ikv_wht_cli -ErrorAction SilentlyContinue`
+
+---
+
+## Phase 5: Highest-ROI Frontiers to Pursue Next (Once Stable)
+
+If you want to push this stack even further on AMD RDNA3/RDNA4, here are the highest-leverage targets surfaced by our research & community sweep ([`docs/research/community-sweep.md`](research/community-sweep.md)):
+
+1. **Port `godspede/inkling-llama-hive` (`0006–0015` + `DFlash2-Mix` + `MFlashKV v2`) to AMD HIP:**
+   - Zack Frank's Dec 6 update (`famelos.com/inkling-hive/inkling-hive-frontier.html`, Apache-2.0) upgrades `DFlash2-Mix-Q4K-SelQ8.gguf` (`352 MiB`, **constant `O(1)` ~12 MiB draft KV** all the way to `1M` context, unlike DSpark's linear draft KV!), adds **`LoopQ6K-DownQ51-Core-RWHT128`** (`-64.9%` BF16 KL, `96/100` GSM-100), and adds **`MFlashKV v2`** (`29.1 MiB` 4-leader sparse host-RAM paging + in-graph query capture for `128K–1M`). Porting these Apache-2.0 patches to HIP (`gfx1100`) is the clearest path from `174 tok/s -> 220+ tok/s` and `160k–256k -> 512k–1M` on RX 7900 XTX.
+2. **Eliminate `flat_load` Stalls in `ggml-hip` Kernels (`address_space(1)`):**
+   - Borrow the assembly lesson documented by `orual/inkspren` (`docs/rocm-optimization-notes.md`): inspecting `hipcc -S` output and annotating global weight pointers with `__attribute__((address_space(1)))` removes compiler-generated `flat_load` / `s_wait_loadcnt_dscnt` stalls across MoE GEMV and prefill kernels.
+3. **Linux ROCm Head-to-Head (`RX 7900 XTX` vs Windows WDDM):**
+   - Linux removes both WDDM's `~3.8–5.1 GiB` desktop reservation and WDDM's graph-launch / pinned-memory constraints — freeing `~4 GiB` extra VRAM (`~384k–448k+` dense KV!) and allowing clean comparison against `orual/inkspren` (`ROCm`) and `Makdok` Linux numbers.
+4. **Live Query-Selected KV Paging (Eris `WHT-KV4` / `Mei` / `MFlashKV v2` Unification):**
+   - Connect our working `1.429 ms` HIP 2-bit sketch selector (`ikv_wht_cli`) directly to attention page gathering during live generation so `>256k` contexts stay fast even when >80% of cold global KV pages sit in pageable DRAM or NVMe.
+
+---
+
+## Addendum: Adapting for Other AMD GPU Architectures & VRAM Tiers
+
+If you are cloning this repository onto an AMD GPU *other* than a 24 GB Windows RX 7900 XTX (`gfx1100`), probe your hardware in Phase 0 and adapt the build target, checkpoint quant, KV config, and offload layers using the matrices below.
+
+### 1. AMD GPU Architecture & `AMDGPU_TARGETS` Matrix
+
+Set `-DAMDGPU_TARGETS=<arch>` cleanly when invoking [`scripts/build-llama-hip-win.cmd`](../scripts/build-llama-hip-win.cmd) or Linux CMake builds:
+
+| GPU Family & Example Hardware | `AMDGPU_TARGETS` | Warp / WMMA Notes | Recommended Engine & Checkpoint |
+|---|---|---|---|
+| **RDNA 4 (`gfx1201` / `gfx1200`)** <br> RX 9070 XT (16 GB), RX 9070, Radeon AI PRO R9700 (32 GB) | `gfx1201` (or `gfx1200`) | Wave32 + RDNA4 WMMA (`v_wmma_*` INT8/FP16) | Linux: [`orual/inkspren`](https://github.com/orual/inkspren) (`UD-IQ3_XXS`, `145.6 tok/s`, `KV8`/`ColdCache`) or Makdok HIP `UD-IQ3_XXS` / `Q4_K_M` |
+| **RDNA 3 (`gfx1100` / `gfx1101` / `gfx1102`)** <br> RX 7900 XTX (24 GB), XT (20 GB), W7900 (48 GB), 7800 XT (16 GB), 7700 XT (12 GB), 7600 (8 GB) | `gfx1100` / `gfx1101` / `gfx1102` | Wave32 + RDNA3 FP16 WMMA (`Makdok` far-banded WMMA & `fattn-vec` GQA-3 both apply!) | **`20–48 GB`:** `Makdok` HIP (`h6-lbf16-requant` + `-ot token_embd.weight=CPU`) or `Hive` HIP (`IQ4_NL-requant`) <br> **`8–16 GB`:** `UD-IQ3_XXS` / `FF1024-Healed-Q2_K`/`Q3_K` + offload below |
+| **RDNA 3.5 Unified APUs (`gfx1151` / `gfx1150`)** <br> Ryzen AI MAX+ Strix Halo (64–128 GB), Strix Point | `gfx1151` / `gfx1150` | Unified host/GPU pool (check BIOS UMA allocation or Linux GTT limits); skip `-ot token_embd.weight=CPU` when pool `>= 32 GB` | `Makdok` HIP or `Hive` HIP (`LoopQ6K` / `IQ4_NL`), `INKLING2_FAR_Q8_HEADS=4`, large dense KV + `DFlash2-Mix` |
+| **RDNA 2 (`gfx1030` / `gfx1031` / `gfx1032`)** <br> RX 6900/6800 XT (16 GB), RX 6750/6700 XT (12 GB), RX 6600 (8 GB) | `gfx1030` / `gfx1031` / `gfx1032` | No FP16 WMMA (`far_probe` in Makdok falls back to dense/MMQ; check `GGML_CUDA_DISABLE_GRAPHS=1` A/B per [`dave-9000ish` #10](research/sources-and-practices.md)) | Linux ROCm: [`jakemannix/erisinky`](https://github.com/jakemannix/erisinky/tree/multi-backend) (`FF1024-Healed-Q2_K`/`Q3_K`) or `llama-hive` HIP with quantized KV |
+| **CDNA 2 / 3 (`gfx90a` / `gfx942`)** <br> Instinct MI210 / MI250 (64–128 GB), MI300X (192 GB) | `gfx90a` / `gfx942` | **Wave64 (`WARP_SIZE = 64`)** — check warp-reduction constants if porting custom HIP kernels (`ggml_cuda_shfl_xor(..., 32)` vs full wave), zero desktop WDDM overhead | `Hive` HIP or mainline `llama.cpp` ROCm with un-compressed `Q8_0` / `BF16` weights + full `f16` KV + `256k–1M` all-HBM context |
+
+### 2. VRAM-Tier Playbook (Windows WDDM vs. Linux ROCm)
+
+Always compute your real working budget first:
+
+$$\text{usable\_vram} = \text{total\_vram} - \text{idle\_desktop\_vram} - 1.5\text{ GiB compute/fragmentation headroom}$$
+
+*(Desktop Windows 11 typically holds `~2.5–4.5 GiB` on the primary display GPU; headless Linux frees nearly the full card!)*
+
+| GPU VRAM Tier | Realistic Free Budget (Win / Linux) | Recommended GGUF (`Disk / VRAM`) | KV Cache & Offload Flags | Safe Dense Zero-Spill Context (Beyond = Use Cartridges!) |
+|---|---|---|---|---|
+| **8 GB** (`RX 7600`, `6600`) | `~5.5 / 7.5 GiB` | `jakemannix` `FF1024-Healed-Q2_K` (`~7.75 GB`) or `UD-IQ3_XXS` (`10.9 GB`) | **Mandatory partial offload:** `-ot "token_embd.weight=CPU,blk\.(0|1|2|3|4|5|20|21|22|23)\.ffn_.*_exps\.weight=CPU"`, `-ctk q4_0 -ctv q4_0` (`Hive`) | `16k–32k` (`~10–25 tok/s` PCIe-bound MoE offload) |
+| **12 GB** (`RX 6750 XT`, `7700 XT`) | `~8.5 / 11.5 GiB` | `FF1024-Healed-Q3_K` (`9.8 GB`) or `FF1024-Healed-Q2_K` (`7.75 GB`) | `-ot "token_embd.weight=CPU,blk\.(20|21|22|23)\.ffn_.*_exps\.weight=CPU"`, `-ctk q4_0 -ctv q4_0` | `32k–64k` (`Q2_K` fits all-GPU on Linux -> `78–90 tok/s` in `erisinky`) |
+| **16 GB** (`RX 9070 XT`, `7800 XT`, `6800 XT`) | `~11.5 / 15.2 GiB` | `Inkling-2-Mini-UD-IQ3_XXS` (`10.9 GiB`) or compressed `FF1024-Healed-Q3_K` | `-ot "token_embd.weight=CPU"`, `-ctk q8_0 -ctv q4_0` (or `Hive` `WHT-128 q4_0`); on Linux `7800 XT` all weights fit (`0` offload!) | **Linux:** `128k–256k` (`90–145 tok/s`) <br> **Win11:** `32k–96k` all-GPU (`coda` on CPU extends further) |
+| **20–24 GB** (`RX 7900 XT / XTX`) | `~19.0 / 23.2 GiB` | `Inkling-2-Mini-h6-lbf16-requant.gguf` (`14.26 GiB`) or `IQ4_NL-requant` (`14.41 GiB`) | `-ot "token_embd.weight=CPU"`, `INKLING2_FAR_Q8_HEADS=2`, `-ctk q8_0 -ctv q4_0` (Makdok) or `WHT-128 q4_0` (`Hive`) | **Win11:** `131k–224k+` all-GPU (`56–73 tok/s`) / `131k` DSpark (`169 tok/s`) <br> **Linux:** `320k–448k` (`+~4 GiB` headroom) |
+| **32–48+ GB & Strix Halo** (`W7900`, `R9700`, `128 GB APU`) | `30–110+ GiB` | `LoopQ6K-DownQ51-Core` (`17.74 GiB`) or `Q8_0` (`27 GB` on 48 GB+) | Keep `token_embd` on GPU, `INKLING2_FAR_Q8_HEADS=4`, `f16` KV up to `128k` or `q8_0/q4_0` past `512k`, `DFlash2-Mix` (`12 MiB` draft KV) | `512k–1M` dense all-GPU + `kv_arena` multi-million warm pool |
+
+### 3. Strictly Ordered Tuning Recipe (Do Not Guess!)
+
+When fitting Inkling-2-Mini onto a new GPU, apply memory savers in this exact order to protect quality and throughput:
+
+1. **Host-map input embeddings first:** Add `-ot "token_embd.weight=CPU"` (or `.ffn_.*` only after step 2). On Inkling, decode reads only ~1 row (`2,304` dims) per step over PCIe, reclaiming **`362–492 MiB` VRAM** with **~0% throughput penalty**.
+2. **Shrink or offload outer single-pass layers — NEVER the Looped Core (`blk.6..17`):**
+   - Layers `blk.6..17` execute **3× per token**, whereas `blk.0..5` (Prelude) and `blk.20..23` (Coda) execute **1× per token**.
+   - First run `gguf_stream_requant_multi` on `blk.20..23` (respecting `ne0=1152` -> `iq4_nl` on `ffn_down_exps`, `q4_K` on `ffn_gate_up_exps`).
+   - If you *still* need to spill weights to CPU RAM via `-ot`, always match outer layers `blk\.(20|21|22|23)\..*exps=CPU` and `blk\.(0|1|2|3)\.ffn_.*exps=CPU` — offloading `blk.6..17` triples PCIe traffic!
+3. **Shrink Global KV (and use Rademacher WHT if on 4-bit K):**
+   - Only **8 of 48 passes** allocate full-context global KV; the other 40 SWA passes cap at `1,024` tokens.
+   - If using `4-bit` keys (`-ctk q4_0`), use **Hive HIP** with Rademacher `WHT-128` (`0004` + `0005`, `step0_mean_kl = 0.225`). On **Makdok HIP**, keep `-ctk q8_0 -ctv q4_0` + `INKLING2_FAR_Q8_HEADS=2` (because Makdok's `use_far()` WMMA path requires `F16`/`BF16`/`Q8_0` keys).
+4. **Cap `--ctx-size` below the WDDM spill cliff & offload multi-doc scale to Cartridges:**
+   - Watch `tier3_resources.delta_shared_gpu_mem_mib`. Once Shared Usage jumps `+1.5 GiB`, reduce `--ctx-size` by 16–32k and use `kv_arena` DRAM swaps (`62–162 ms`, `470×–799×` faster than prefill) or Makdok slot caching (`118 ms`, `85×`).
+

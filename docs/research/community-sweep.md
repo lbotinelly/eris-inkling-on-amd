@@ -78,5 +78,36 @@ Inspecting local and sibling workspace models uncovered an incompatible schema s
 ---
 
 ## 3. Novel RDNA3 (`gfx1100`) Optimizations Deduced for Milestone 3
-1. **`hipGraph` ON vs Pipelined (`GGML_CUDA_DISABLE_GRAPHS=1`) + `INKLING2_LAST_ROWS=16` WDDM A/B:** Quantify exact WDDM graph capture vs dispatch overhead on `gfx1100` (`Makdok` and `llama-hive`).
-2. **Cross-Engine Streaming Coda Re-Quantization (`Makdok NVFP4` + `Goku gguf_stream_requant_multi`):** Keep Makdok's fast RDNA3 `GGML_TYPE_NVFP4` (`blk.0..19`) and `output.weight=Q6_K` untouched while streaming-requantizing `blk.20..23.ffn_down_exps` (`Q8_0 -> IQ4_NL`, `ne0=1152` 32-aligned), `blk.20..23.ffn_gate_up_exps` (`Q5_K -> Q4_K`, `ne0=2304` 256-aligned), and `token_embd.weight` (`Q8_0 -> Q6_K`). Reclaiming **`~1.05 GiB` VRAM** directly resolves Rung 2b's `d=131072` Windows WDDM spill (`2.03 tok/s`) while preserving native RDNA3 FP16 WMMA speed — tested end-to-end in **Rung 5a (`131k+` zero-spill)** and **Rung 5b (Hybrid + DSpark `170+ tok/s`)**!
+1. **`hipGraph` ON vs Pipelined (`GGML_CUDA_DISABLE_GRAPHS=1`) + `INKLING2_LAST_ROWS=16` WDDM A/B:** Quantified Windows 11 WDDM graph capture vs dispatch overhead on `gfx1100` (`results/ablation_rdna3_tunables_win.json`).
+2. **Cross-Engine Streaming Coda Re-Quantization (`Makdok NVFP4` + `Goku gguf_stream_requant_multi`):** Preserves Makdok's 20 native `GGML_TYPE_NVFP4` (`blk.0..19`) layers + `output.weight=Q6_K` while streaming-requantizing `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, and `token_embd -> q6_K`. Reclaimed **`1,078.97 MiB` (`1.054 GiB`)** at `114.6 MiB` RAM, breaking `131k` (`72.85 tok/s`, `35.9×` over Rung 2b) -> **`160k` (`71.51 tok/s`) all-GPU zero-spill**, plus **`131k` DSpark (`169.16 tok/s`)**!
+
+---
+
+## 4. Bonus Audits: Goku Dec 6 Frontier (`inkling-llama-hive`) & `orual/inkspren` AMD ROCm Feasibility
+
+### A. Dec 6 Frontier Update (`https://famelos.com/inkling-hive/inkling-hive-frontier.html`)
+- **Upstream Evolution:** While `godspede/construct-llama-hive` stayed pinned at `866720c` (`2026-12-01`), Zack Frank released **`https://github.com/godspede/inkling-llama-hive`** (Apache-2.0, patches `0001–0015` + `p24-fuse`) and companion checkpoints at **`https://huggingface.co/godspede/Inkling-2-Mini-Hive-GGUF`**:
+  1. **`LoopQ6K-DownQ51-Core-RWHT128.gguf` (`17.74 GiB`):** Spends `Q6_K`/`Q5_1` on the `3×`-looped Core (`L6–L17`), keeps outer Prelude/Coda compact, and rotates weights offline via **Rademacher WHT-128** (`0.00394` BF16 KL, `-64.9%` vs `IQ4_NL`, `96/100` GSM-100). An unrotated twin (`LoopQ6K-DownQ51-Core.gguf`) gives stock `llama.cpp` a `-61.6%` KL drop (`80/80` top-1).
+  2. **`Inkling-2-Mini-DFlash2-Mix-Q4K-SelQ8.gguf` (`352 MiB`):** Unlike DSpark (whose global attention KV scales linearly with context), all 5 layers of `DFlash2` use Sliding-Window Attention (`W = 2048`), giving a constant **`O(1)` ~`12 MiB` draft KV footprint** all the way to 1M tokens (`169.0 tok/s` bit-exact code decode on RTX 3090 Ti with `p24-fuse`).
+  3. **`MFlashKV v2` + `.gkv2` Cartridges:** Adapts MiniMax-M4 sparse KV paging with 4-leader cross-pass sharing (`29.1 MiB` `q8_0` index), in-graph query capture (no CPU `cb_eval` stall), `keep_tail=4` ShortConv exact splice (`42.8 ms`), and `DFlash2-Mix` union page selection (`61.4–67.1 tok/s` at `113K` offloaded).
+- **Local `RWHT128` Weight-Quant Verification (`results/ablation_rwht128_weight_quant_win.json`):** Measured directly on 8 real Looped Core (`blk.6..17`) `Q8_0` matrices from `Inkling-2-Mini-IQ4_NL.gguf`. Applying `D * H_128 * D` collapsed weight kurtosis toward Gaussian `3.00` (e.g., `blk.11.attn_output` `5.24 -> 3.36`, `blk.17.attn_k` `4.33 -> 3.00`, `blk.17.attn_v` `4.63 -> 3.01`), cutting block-32 symmetric quantization MSE by **`15.48%`–`16.37%`** on `blk.17` K/V and **`9.62%`** mean across all 8 tested matrices (`9.48%` at 5-bit).
+
+### B. `orual/inkspren` AMD ROCm Architecture & RDNA3 (`gfx1100`) Feasibility Audit
+- **Source Inspected:** `https://github.com/orual/inkspren` (`Cargo.toml`, `crates/inkspren-gpu/build.rs`, `docs/rocm-architecture.md`, `docs/rocm-optimization-notes.md`, `GPL-3.0-or-later`; read-only audit, zero code copied).
+- **Published RX 9070 XT (`gfx1201`, 16 GB, Linux ROCm, `Inkling-2-Mini-UD-IQ3_XXS.gguf` `10.9 GiB` + `DFlash2`) Numbers:**
+  - `KV8` Decode: **`145.6 tok/s`** Criterion 15-sample greedy (`138.62 tok/s` 5-prompt greedy / `137.80 tok/s` sampled / up to `162.49 tok/s` C++ RB tree).
+  - Prefill (`KV8` INT8 WMMA): **`3,574–3,904 tok/s`** (`33.6K`).
+  - Sparse `WHT2 KV4` + GPU `ColdCache`: **`123.2 tok/s`** short-context, **`90–149 tok/s`** when `>90%` of pages spill to RAM across `45K–267K` (`92–98%` cache hit rate).
+- **Why `inkspren` Does Not Run Drop-In on Windows `gfx1100` (Yet):**
+  1. `crates/inkspren-gpu/Cargo.toml` gates `rocmrc = "=0.5.1"` (`rocm-07024`) strictly under `[target.'cfg(target_os = "linux")'.dependencies]` — native Windows HIP is unimplemented, and this host's WSL only carries `docker-desktop` without ROCm user-space runtime.
+  2. `crates/inkspren-gpu/build.rs` compiles `.hip` kernels (`routed_mmvq`, `routed_gu`, `routed_down_q8`, `q8_wmma`, `qk_wmma`, `wht_attention`) specifically with `--offload-arch=gfx1201` (RDNA4 WMMA/ISA idioms).
+- **Techniques Cross-Pollinated Into Our Windows `gfx1100` Stack:**
+  1. **Host-mapped `token_embd.weight=CPU`:** Adopted directly via `-ot token_embd.weight=CPU` (`results/ablation_bonus_256k_win.json`), saving `~362 MiB` VRAM with zero latency loss (`3,933` vs `3,893 tok/s` `pp512`, `94.05` vs `91.84 tok/s` at `16k`) and extending Makdok re-quant's all-GPU zero-spill envelope on Windows 11 all the way through **`176k` (`66.02 tok/s`) -> `192k` (`59.66 tok/s`) -> `208k` (`58.88 tok/s`) -> `224k` (`56.04 tok/s`) -> `240k` (`55.65 tok/s`) -> `256k` (`54.95 tok/s`)**!
+  2. **Zero-`flat_load` Global Pointers (`__attribute__((address_space(1)))`):** Documented in [`docs/getting-started.md`](../getting-started.md) as a high-ROI future `ggml-hip` kernel cleanup for RDNA3/RDNA4.
+
+### C. Empirical Test of Iska's 10-SWA KV-Drop Hypothesis (`results/ablation_iska_swa_drop_win.json`)
+- **Setup:** Added an opt-in, default-off gate (`INKLING2_SWA_DROP_N=10` vs `0`) in `Makdok` (`inkling2.cpp`) skipping SWA KV store/attention and zeroing attention output on the first 10 of 40 SWA slots (`Inkling-2-Mini-h6-lbf16-requant.gguf`, `-ctk q8_0 -ctv q4_0`, `-ot token_embd.weight=CPU`). Reverted `inkling2.cpp` immediately afterward to keep Makdok stock.
+- **Measured Result:** Unselective dropping of the first 10 SWA slots boosted short-context `llama-bench` decode slightly (`tg128 @ 4k: 90.86 -> 99.95 tok/s`, `16k: 93.09 -> 97.70 tok/s`) and still passed `8k` needle (`3/3`), **but failed our 4-tier quality gate badly**:
+  - `T1a` 10-prompt greedy match collapsed from `136/320` -> **`28/320` (`8.75%`)**, `step0_mean_kl` jumped `0.274 -> 7.947`.
+  - `T1c` 1,024-token prose **triggered severe repetition loops (`exact_dup8 = 89`, `near_dup8 = 106` vs `0 / 0`)**.
+- **Takeaway:** Dropping early SWA slots zero-shot breaks Inkling's local syntax/repetition stability; replicating Iska's `93/94` claim requires selecting specific redundant late-pass SWA slots or retraining/calibrating rather than dropping Prelude/Pass-0 SWA layers unselectively.

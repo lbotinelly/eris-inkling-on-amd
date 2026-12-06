@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "kind": "iska_swa_kv_drop_ablation",
+    "model": "Inkling-2-Mini-h6-lbf16-requant.gguf",
+    "kv": "q8_0/q4_0 (-ot token_embd.weight=CPU)",
+    "method": "Skipped KV read/write and attention on first N SWA layers (INKLING2_SWA_DROP_N=10 of 40 SWA slots), zeroing attention output before wqkv_gate/wo/attn_post_conv."
+  },
+  "arms": {
+    "swa_drop_0": {
+      "t2a": {
+        "512/0@0": 955.99,
+        "0/128@0": 102.85,
+        "0/128@4096": 90.86,
+        "0/128@16384": 93.09
+      },
+      "t2b": {
+        "1": 97.47,
+        "4": 259.38,
+        "8": 364.3
+      },
+      "t2_server_tok_s": 98.04,
+      "greedy_matches": 136,
+      "total_tokens": 320,
+      "greedy_match_rate": 0.425,
+      "step0_mean_kl": 0.2744386162124823,
+      "first_diverge_step_mean": 12.3,
+      "needle_8k": "3/3",
+      "prose_exact_dup8": 0,
+      "prose_near_dup8": 0
+    },
+    "swa_drop_10": {
+      "t2a": {
+        "512/0@0": 941.92,
+        "0/128@0": 107.45,
+        "0/128@4096": 99.95,
+        "0/128@16384": 97.7
+      },
+      "t2b": {
+        "1": 101.36,
+        "4": 262.28,
+        "8": 358.61
+      },
+      "t2_server_tok_s": 97.98,
+      "greedy_matches": 28,
+      "total_tokens": 320,
+      "greedy_match_rate": 0.0875,
+      "step0_mean_kl": 7.946885204830865,
+      "first_diverge_step_mean": 0.0,
+      "needle_8k": "3/3",
+      "prose_exact_dup8": 89,
+      "prose_near_dup8": 106
+    }
+  }
+}

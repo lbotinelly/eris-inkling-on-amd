@@ -11,23 +11,24 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`.
 
 ## Tier 2 — Throughput & Batch Scaling (`tok/s`)
 
-| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `tg128 @ 128k` | `B=1 / B=4 / B=8` | Effective Decode |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `rung0_5a-rocm-q4km-q4kv` | `rocm` | `q4_0` | 2386.66 | 1496.33 | 2146.81 | 69.32 | 74.54 | 73.30 | 70.21 | 64.70 | — | `76.33 / 222.10 / 345.31` | 51.89 (server) |
-| `rung0_5b-rocm-q4km-q4kv-dspark` | `rocm` | `q4_0` | — | — | — | — | — | — | — | — | — | — | 75.55 (server) |
-| `rung0-rocm-q4km-f16kv` | `rocm` | `f16` | 2408.48 | 1471.03 | 2165.12 | 82.19 | 76.41 | 67.73 | — | — | — | `72.44 / 151.39 / 200.97` | 80.01 (prose) |
-| `rung0-vulkan-q4km-f16kv` | `vulkan` | `f16` | 58.86 | 57.49 | — | 71.02 | 40.76 | — | — | — | — | `30.39 / 64.66 / 76.88` | 67.53 (prose) |
-| `rung1a-erisinky-hip-slow` | `erisinky-hip-slow` | `f16` | 17.10 (p23) | — | — | — | — | — | — | — | — | — | 25.67 (engine) |
-| `rung1c-erisinky-hip-fast` | `erisinky-hip-fast` | `f16` | 17.20 (p23) | — | — | — | — | — | — | — | — | — | 23.42 (engine) |
-| `rung1d-erisinky-hip-slow-vram18` | `erisinky-hip-slow` | `f16` | 15.20 (p23) | — | — | — | — | — | — | — | — | — | 26.20 (engine) |
-| `rung2a_makdok_hip_f16kv_win` | `rocm` | `f16` | 4216.37 | 2243.83 | 3916.27 | 111.18 | 100.23 | 97.83 | — | — | — | `107.70 / 272.89 / 375.76` | 106.96 (server) |
-| `rung2b_makdok_hip_q8k_q4v_win` | `rocm` | `q8_0/q4_0` | 4223.85 | 2283.86 | 3822.06 | 107.44 | 98.99 | 99.07 | 94.74 | 87.50 | 2.03 | `105.40 / 271.58 / 371.30` | 105.63 (server) |
-| `rung2c_makdok_hip_dspark_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | — | 173.97 (server) |
-| `rung3a_hive_hip_0001_0003_f16kv_win` | `rocm` | `f16` | 2072.21 | 1450.02 | 1924.64 | 65.50 | 62.34 | 60.47 | — | — | — | `65.01 / 206.85 / 307.89` | 64.44 (server) |
-| `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `rocm` | `q4_0` | 2075.86 | 1458.41 | 1930.65 | 64.17 | 60.17 | 59.52 | — | — | — | `63.45 / 202.56 / 303.40` | 62.08 (server) |
-| `rung4a_hive_hip_requant_131k_win` | `rocm` | `q4_0` | 2070.13 | 1386.59 | 1921.13 | 65.36 | 62.43 | 61.48 | 59.49 | 56.10 | 51.01 | `65.29 / 207.43 / 308.10` | 65.07 (server) |
-| `rung5a_hybrid_makdok_requant_131k_win` | `rocm` | `q8_0/q4_0` | 3601.59 | 1431.57 | 3351.91 | 108.23 | 98.57 | 98.41 | 73.45 | 82.97 | 72.85 | `102.32 / 273.21 / 376.44` | 102.49 (server) |
-| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | — | 169.16 (server) |
+| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `tg128 @ 128k` | `tg128 @ 192k` | `tg128 @ 256k` | `B=1 / B=4 / B=8` | Effective Decode |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `rung0_5a-rocm-q4km-q4kv` | `rocm` | `q4_0` | 2386.66 | 1496.33 | 2146.81 | 69.32 | 74.54 | 73.30 | 70.21 | 64.70 | — | — | — | `76.33 / 222.10 / 345.31` | 51.89 (server) |
+| `rung0_5b-rocm-q4km-q4kv-dspark` | `rocm` | `q4_0` | — | — | — | — | — | — | — | — | — | — | — | — | 75.55 (server) |
+| `rung0-rocm-q4km-f16kv` | `rocm` | `f16` | 2408.48 | 1471.03 | 2165.12 | 82.19 | 76.41 | 67.73 | — | — | — | — | — | `72.44 / 151.39 / 200.97` | 80.01 (prose) |
+| `rung0-vulkan-q4km-f16kv` | `vulkan` | `f16` | 58.86 | 57.49 | — | 71.02 | 40.76 | — | — | — | — | — | — | `30.39 / 64.66 / 76.88` | 67.53 (prose) |
+| `rung1a-erisinky-hip-slow` | `erisinky-hip-slow` | `f16` | 17.10 (p23) | — | — | — | — | — | — | — | — | — | — | — | 25.67 (engine) |
+| `rung1c-erisinky-hip-fast` | `erisinky-hip-fast` | `f16` | 17.20 (p23) | — | — | — | — | — | — | — | — | — | — | — | 23.42 (engine) |
+| `rung1d-erisinky-hip-slow-vram18` | `erisinky-hip-slow` | `f16` | 15.20 (p23) | — | — | — | — | — | — | — | — | — | — | — | 26.20 (engine) |
+| `rung2a_makdok_hip_f16kv_win` | `rocm` | `f16` | 4216.37 | 2243.83 | 3916.27 | 111.18 | 100.23 | 97.83 | — | — | — | — | — | `107.70 / 272.89 / 375.76` | 106.96 (server) |
+| `rung2b_makdok_hip_q8k_q4v_win` | `rocm` | `q8_0/q4_0` | 4223.85 | 2283.86 | 3822.06 | 107.44 | 98.99 | 99.07 | 94.74 | 87.50 | 2.03 | — | — | `105.40 / 271.58 / 371.30` | 105.63 (server) |
+| `rung2c_makdok_hip_dspark_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | — | — | — | 173.97 (server) |
+| `rung3a_hive_hip_0001_0003_f16kv_win` | `rocm` | `f16` | 2072.21 | 1450.02 | 1924.64 | 65.50 | 62.34 | 60.47 | — | — | — | — | — | `65.01 / 206.85 / 307.89` | 64.44 (server) |
+| `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `rocm` | `q4_0` | 2075.86 | 1458.41 | 1930.65 | 64.17 | 60.17 | 59.52 | — | — | — | — | — | `63.45 / 202.56 / 303.40` | 62.08 (server) |
+| `rung4a_hive_hip_requant_131k_win` | `rocm` | `q4_0` | 2070.13 | 1386.59 | 1921.13 | 65.36 | 62.43 | 61.48 | 59.49 | 56.10 | 51.01 | — | — | `65.29 / 207.43 / 308.10` | 65.07 (server) |
+| `rung5a_hybrid_makdok_requant_131k_win` | `rocm` | `q8_0/q4_0` | 3601.59 | 1431.57 | 3351.91 | 108.23 | 98.57 | 98.41 | 73.45 | 82.97 | 72.85 | — | — | `102.32 / 273.21 / 376.44` | 102.49 (server) |
+| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | — | — | — | 169.16 (server) |
+| `rung6_makdok_requant_cpuembd_256k_win` | `rocm` | `q8_0/q4_0` | 3719.45 | 2045.88 | 3362.81 | 97.68 | 88.77 | 91.86 | 87.09 | 79.11 | 66.53 | 61.42 | 55.53 | `99.33 / 261.71 / 361.56` | 93.90 (server) |
 
 ## Tier 1 & Tier 3 — Parity, Needle Recall, Cold TTFT, Anti-Looping & Resource Envelope
 
@@ -48,6 +49,7 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`.
 | `rung4a_hive_hip_requant_131k_win` | `229/320` | `2.246e-01` | `8k`: 3/3 (4.51s)<br>`32k`: 3/3 (18.96s)<br>`64k`: 3/3 (42.79s) | `0 (0)` | 21059 MiB (+17180) | 3501 MiB | 758 MiB (+246) | 19567 MiB |
 | `rung5a_hybrid_makdok_requant_131k_win` | `136/320` | `2.744e-01` | `8k`: 3/3 (2.11s)<br>`32k`: 3/3 (8.93s)<br>`64k`: 3/3 (20.85s) | `0 (0)` | 21376 MiB (+17496) | 3184 MiB | 713 MiB (+202) | 14173 MiB |
 | `rung5b_hybrid_makdok_requant_dspark_131k_win` | `166/320` | `2.840e-01` | `8k`: 3/3 (2.19s)<br>`32k`: 3/3 (9.26s)<br>`64k`: 3/3 (21.39s) | `0 (0)` | 22307 MiB (+18427) | 2253 MiB | 823 MiB (+311) | 14391 MiB |
+| `rung6_makdok_requant_cpuembd_256k_win` | `136/320` | `2.744e-01` | `8k`: 3/3 (2.53s)<br>`32k`: 3/3 (10.71s)<br>`64k`: 3/3 (25.10s)<br>`128k`: 3/3 (68.60s) | `0 (0)` | 24126 MiB (+19740) | 434 MiB | 719 MiB (+170) | 14318 MiB |
 
 ## Cartridge & Slot-Cache Benchmarks (Warm-State Reuse)
 
@@ -100,11 +102,40 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`.
 - **VRAM Reclaimed:** **`1078.97 MiB` (`1.054 GiB`)** (`15.31 GiB -> 14.26 GiB`) in `337.57 s` at a flat **`114.6 MiB` peak host RAM**.
 - **Zero-Spill Envelope Beyond 128k (`q8_0/q4_0` KV):** `160k` (`d=163840`): **71.51 tok/s**, `192k` (`d=196608`): `timeout_120s_spill`.
 
+## Bonus Ablation 1A — Host-Mapped `token_embd.weight=CPU` & `256k` All-GPU Envelope
+
+- **`token_embd` GPU vs CPU (`-ub 1024`):** GPU (`pp512=3893.27`, `tg128@0=103.64`, `16k=91.84`) vs CPU (`pp512=3933.48`, `tg128@0=102.9`, `16k=94.05`) — ~0% penalty while freeing ~362 MiB VRAM.
+- **Makdok Re-Quant + `token_embd=CPU` (`q8_0/q4_0` KV) All-GPU Envelope:** `176k`: **66.02 tok/s** (136.73s), `192k`: **59.66 tok/s** (163.78s), `208k`: **58.88 tok/s** (179.64s), `224k`: **56.04 tok/s** (203.5s), `240k`: **55.65 tok/s** (227.48s), `256k`: **54.95 tok/s** (243.51s).
+
+## Bonus Ablation 1B — Unselective 10-SWA KV-Drop 4-Tier Gate (`INKLING2_SWA_DROP_N`)
+
+| Arm | `tg128 @ 4k` | `tg128 @ 16k` | Greedy Match | `step0_mean_kl` | `8k` Needle | Prose `near_dup8` (`exact`) | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Baseline (`drop=0`) | 90.86 | 93.09 | `136/320` | `0.274` | `3/3` | `0 (0)` | **PASS** |
+| Drop First 10 SWA (`drop=10`) | 99.95 | 97.7 | `28/320` | `7.947` | `3/3` | `106 (89)` | **FAIL (KL + Loop)** |
+
+## Bonus Ablation 2 — `RWHT128` Core Weight-Rotation Quantization Error (`blk.6..17`)
+
+- **Evaluated `8` Looped-Core `Q8_0` matrices (`Inkling-2-Mini-IQ4_NL.gguf`):** Mean block-32 MSE reduction **`9.62%`** (4-bit) / **`9.48%`** (5-bit).
+
+| Tensor | Kurtosis Raw -> `RWHT128` | 4-bit MSE Reduction | 5-bit MSE Reduction |
+|---|---:|---:|---:|
+| `blk.6.attn_q.weight` | `3.33` -> **`2.98`** | **+8.64%** | **+7.95%** |
+| `blk.6.attn_output.weight` | `3.45` -> **`3.14`** | **+4.75%** | **+4.94%** |
+| `blk.11.attn_q.weight` | `3.44` -> **`3.00`** | **+9.3%** | **+9.39%** |
+| `blk.11.attn_output.weight` | `5.24` -> **`3.36`** | **+5.49%** | **+5.61%** |
+| `blk.17.attn_q.weight` | `3.55` -> **`3.01`** | **+8.41%** | **+8.05%** |
+| `blk.17.attn_output.weight` | `4.09` -> **`3.50`** | **+8.52%** | **+8.5%** |
+| `blk.17.attn_k.weight` | `4.33` -> **`3.00`** | **+15.48%** | **+15.16%** |
+| `blk.17.attn_v.weight` | `4.63` -> **`3.01`** | **+16.37%** | **+16.25%** |
+
 ## External Published Reference Context (Different Hardware & Configs)
 
 | Reference | Hardware / OS | Model / Backend | Published Numbers |
 |---|---|---|---|
 | **Eris (`Eriskii/erisinky`)** | Apple M5 Pro (48 GB unified, macOS) | `Inkling-2-Mini-Q4_K_M.gguf` (`erisinky` Metal 4) | Stock dense: `63 tok/s` decode, `2,200 tok/s` prefill; `--fast` Turbo: `88–136 tok/s` |
-| **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Patched `0001–0003`: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |
+| **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Dec 1 fused: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |
+| **President Goku Dec 6 (`inkling-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `LoopQ6K-DownQ51-Core-RWHT128` + `DFlash2-Mix` | **`169.0 tok/s`** code / `117.1` prose (`p24-fuse`), `0.00394` BF16 KL, `MFlashKV v2` `29.1 MiB` index |
 | **Jake / `dave-9000ish` (`erisinky#12`)** | RX 6750 XT (`gfx1031`, 12 GB, Linux ROCm 7.13) | `FF1024-Healed-Q2_K` (`erisinky` vs `llama.cpp`) | `erisinky` ROCm: `78.4–89.6 tok/s` decode / `259.2 tok/s` prefill vs `llama.cpp` ROCm: `56.3 tok/s` decode |
+| **Orual (`orual/inkspren`)** | RX 9070 XT (`gfx1201`, 16 GB, Linux ROCm) | `UD-IQ3_XXS` (`10.9 GiB`) + `DFlash2` (`KV8` / `ColdCache`) | `145.6 tok/s` Criterion greedy / `138.6` CLI mean, `3,574–3,904` prefill, `90–149 tok/s` spilled `45K–267K` |
 | **Makdok (`Makdok/llama.cpp-inkling2-amd`)** | RX 7900 XTX (`gfx1100`, 24 GB, Linux ROCm) | `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`llama.cpp` HIP) | `~3,000 tok/s` prefill, `~110 tok/s` decode, up to `262,144` ctx (without Windows desktop reservation) |

@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "kind": "bonus_cpu_embd_and_longctx_envelope",
+    "gpu": "AMD Radeon RX 7900 XTX (gfx1100)",
+    "note": "Tested with --no-warmup and isolated subprocesses per depth. Makdok -ctk q4_0 falls back to dense attention because use_far() type_ok permits only F16/BF16/Q8_0 K; Hive HIP native fattn-vec GQA-3 supports WHT-128 q4_0 K."
+  },
+  "token_embd_ab": {
+    "engine": "makdok_requant (q8_0/q4_0, r=2)",
+    "embd_gpu": {
+      "pp512": 3893.27,
+      "tg128_d0": 103.64,
+      "tg128_d16384": 91.84
+    },
+    "embd_cpu": {
+      "pp512": 3933.48,
+      "tg128_d0": 102.9,
+      "tg128_d16384": 94.05
+    }
+  },
+  "envelope_probes": [
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "176k",
+      "depth": 180224,
+      "status": "ok",
+      "tg128_tok_s": 66.02,
+      "elapsed_s": 136.73
+    },
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "192k",
+      "depth": 196608,
+      "status": "ok",
+      "tg128_tok_s": 59.66,
+      "elapsed_s": 163.78
+    },
+    {
+      "engine": "hive_requant_cpuembd",
+      "kv": "WHT-128 q4_0 (SWA f16)",
+      "label": "192k",
+      "depth": 196608,
+      "status": "timeout_spill",
+      "timeout_s": 240
+    },
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "208k",
+      "depth": 212992,
+      "status": "ok",
+      "tg128_tok_s": 58.88,
+      "elapsed_s": 179.64
+    },
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "224k",
+      "depth": 229376,
+      "status": "ok",
+      "tg128_tok_s": 56.04,
+      "elapsed_s": 203.5
+    },
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "240k",
+      "depth": 245760,
+      "status": "ok",
+      "tg128_tok_s": 55.65,
+      "elapsed_s": 227.48
+    },
+    {
+      "engine": "makdok_requant_cpuembd",
+      "kv": "q8_0/q4_0",
+      "label": "256k",
+      "depth": 262144,
+      "status": "ok",
+      "tg128_tok_s": 54.95,
+      "elapsed_s": 243.51
+    }
+  ]
+}

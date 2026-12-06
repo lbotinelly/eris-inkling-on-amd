@@ -142,8 +142,10 @@ def plot_decode_ladder() -> Path:
         "Goku Vanilla CUDA\n(RTX 3090 Ti, IQ4_NL)*",
         "Jake PR#10 ROCm\n(RX 6750 XT, Q2_K Linux)*",
         "Goku Patched CUDA\n(RTX 3090 Ti, IQ4_NL)*",
-        "Eris Turbo Metal\n(Apple M5 Pro, speculative)*",
         "Makdok Linux Ref\n(RX 7900 XTX, ~110 typ)*",
+        "Eris Turbo Metal\n(Apple M5 Pro, speculative)*",
+        "Orual inkspren ROCm\n(RX 9070 XT, IQ3 Linux)*",
+        "Goku Dec 6 LoopQ6K+DFlash2\n(RTX 3090 Ti, 17.74 GiB)*",
         "OUR Rung 0.5b: ROCm+DSpark\n(Q4_K_M + BF16, 65k ctx)",
         "OUR Rung 5b: Hybrid+DSpark\n(NVFP4+Coda+Q8, 131k ctx)",
         "OUR Rung 2c: Makdok+DSpark\n(NVFP4-UD+Q8, 65k ctx)",
@@ -154,15 +156,17 @@ def plot_decode_ladder() -> Path:
         56.5,
         89.56,
         92.58,
-        136.0,
         110.0,
+        136.0,
+        138.62,
+        169.0,
         float(r05b["tier2_throughput"]["t2_server_decode"]["predicted_per_second"]),
         float(r5b["tier2_throughput"]["t2_server_decode"]["predicted_per_second"]),
         float(r2c["tier2_throughput"]["t2_server_decode"]["predicted_per_second"]),
         313.7,
         float(_batch_ts(r5a, 8) or 0.0),
     ]
-    is_ours = [False, False, False, False, False, True, True, True, False, True]
+    is_ours = [False, False, False, False, False, False, False, True, True, True, False, True]
     colors = ["#2563EB" if o else "#94A3B8" for o in is_ours]
     y2 = np.arange(len(ext_labels))
     bars2 = ax2.barh(y2, ext_vals, height=0.62, color=colors, edgecolor="#334155", linewidth=0.5)
@@ -188,9 +192,9 @@ def plot_decode_ladder() -> Path:
     fig.text(
         0.5,
         0.02,
-        "*External published refs from different hardware/OS/quants (see docs/research/bsky-crawl.md & sources-and-practices.md). Goku's Dec 3-4 thread updates also cite ~150-164 tok/s (~Q5/Q6) and 445-637 tok/s DFlash2 on RTX 3090 Ti.",
+        "*External published refs from different hardware/OS/quants (see docs/research/community-sweep.md). Criterion 15-sample greedy on inkspren RX 9070 XT = 145.6 tok/s; Rung 6 adds 256k zero-spill (55.5 tok/s).",
         ha="center",
-        fontsize=8.5,
+        fontsize=8.3,
         color="#475569",
     )
 
@@ -208,6 +212,7 @@ def plot_context_depth_curve() -> Path:
     r2b = _load("rung2b_makdok_hip_q8k_q4v_win.json")
     r4a = _load("rung4a_hive_hip_requant_win.json")
     r5a = _load("rung5a_hybrid_makdok_requant_131k_win.json")
+    r6 = _load("rung6_makdok_requant_cpuembd_longctx_win.json")
     mak_req = _load("ablation_makdok_requant_win.json")
 
     def _series(doc: dict[str, Any], depths: list[int]) -> tuple[list[float], list[float]]:
@@ -219,58 +224,69 @@ def plot_context_depth_curve() -> Path:
                 ys.append(v)
         return xs, ys
 
-    fig, ax = plt.subplots(figsize=(12.2, 6.6))
-    fig.subplots_adjust(left=0.08, right=0.97, top=0.83, bottom=0.14)
+    fig, ax = plt.subplots(figsize=(12.8, 6.8))
+    fig.subplots_adjust(left=0.075, right=0.97, top=0.83, bottom=0.14)
 
-    all_d = [0, 4096, 16384, 32768, 65536, 131072]
+    all_d = [0, 4096, 16384, 32768, 65536, 131072, 196608, 262144]
 
     x_r0v, y_r0v = _series(r0v, all_d)
     x_r0r, y_r0r = _series(r0r, all_d)
     x_r05, y_r05 = _series(r05a, all_d)
     x_r2a, y_r2a = _series(r2a, all_d)
     x_r2b, y_r2b = _series(r2b, all_d)
-    # Insert standalone Makdok 96k (98304) non-spill probe measured during Rung 2b characterization? Stick strictly to JSON series first!
     x_r4a, y_r4a = _series(r4a, all_d)
     x_r5a, y_r5a = _series(r5a, all_d)
     for pr in mak_req.get("envelope_probes", []):
         if pr.get("status") == "ok" and pr.get("avg_ts") is not None:
             x_r5a.append(float(pr["depth"]) / 1024.0)
             y_r5a.append(float(pr["avg_ts"]))
+    x_r6, y_r6 = _series(r6, all_d)
 
-    ax.plot(x_r5a, y_r5a, "-o", lw=2.8, ms=7.5, color="#2563EB", label="Rung 5a: Hybrid Makdok NVFP4 + Coda Re-quant (q8/q4 KV) — ZERO spill through 160k!")
-    ax.plot(x_r2a, y_r2a, "-s", lw=2.2, ms=6.5, color="#0284C7", label="Rung 2a: Makdok HIP (h6-lbf16, f16 KV, capped @ 20k)")
+    ax.plot(x_r6, y_r6, "-D", lw=2.8, ms=7.0, color="#1D4ED8", label="Rung 6: Hybrid Re-quant + CPU embd (q8/q4 KV) — ZERO spill through 256k!")
+    ax.plot(x_r5a, y_r5a, "-o", lw=2.4, ms=7.0, color="#0284C7", label="Rung 5a: Hybrid Re-quant (q8/q4 KV, all-VRAM) — ZERO spill through 160k")
+    ax.plot(x_r2a, y_r2a, "-s", lw=2.0, ms=6.0, color="#38BDF8", label="Rung 2a: Makdok HIP (h6-lbf16, f16 KV, capped @ 20k)")
     ax.plot(x_r2b, y_r2b, "--^", lw=2.2, ms=6.5, color="#DC2626", label="Rung 2b: Makdok Un-Requantized (h6-lbf16, q8/q4 KV) — WDDM spill @ 128k!")
-    ax.plot(x_r05, y_r05, "-d", lw=2.0, ms=6.0, color="#D97706", label="Rung 0.5a: Vanilla ROCm (Q4_K_M, unrotated q4_0 KV)")
-    ax.plot(x_r0r, y_r0r, "-v", lw=2.0, ms=6.0, color="#64748B", label="Rung 0a: Vanilla ROCm (Q4_K_M, f16 KV, capped @ 20k)")
-    ax.plot(x_r4a, y_r4a, "-P", lw=2.4, ms=7.0, color="#0F766E", label="Rung 4a: Hive HIP Port (IQ4_NL-requant + WHT-128 q4_0 + GQA-3)")
-    ax.plot(x_r0v, y_r0v, ":x", lw=2.0, ms=7.0, color="#9333EA", label="Rung 0b: Vanilla Vulkan (Q4_K_M, f16 KV)")
+    ax.plot(x_r05, y_r05, "-d", lw=2.0, ms=5.8, color="#D97706", label="Rung 0.5a: Vanilla ROCm (Q4_K_M, unrotated q4_0 KV)")
+    ax.plot(x_r0r, y_r0r, "-v", lw=2.0, ms=5.8, color="#64748B", label="Rung 0a: Vanilla ROCm (Q4_K_M, f16 KV, capped @ 20k)")
+    ax.plot(x_r4a, y_r4a, "-P", lw=2.3, ms=6.8, color="#0F766E", label="Rung 4a: Hive HIP Port (IQ4_NL-requant + WHT-128 q4_0 + GQA-3)")
+    ax.plot(x_r0v, y_r0v, ":x", lw=2.0, ms=6.8, color="#9333EA", label="Rung 0b: Vanilla Vulkan (Q4_K_M, f16 KV)")
 
-    # Key annotations with crisp arrows that do not collide
+    # Key annotations with clean spacing up to 256k
     ax.annotate(
-        "Rung 5a @ 128k:\n72.85 tok/s (zero spill)\n35.9x faster than Rung 2b!",
+        "Rung 5a @ 128k: 72.85 tok/s\n(35.9x faster than Rung 2b)",
         xy=(128.0, _bench_ts(r5a, 0, 128, 131072)),
-        xytext=(78.0, 91.0),
-        fontsize=8.8,
+        xytext=(76.0, 90.0),
+        fontsize=8.4,
         fontweight="bold",
-        color="#1E3A8A",
-        bbox=dict(boxstyle="round,pad=0.35", fc="#EFF6FF", ec="#2563EB", lw=1),
-        arrowprops=dict(arrowstyle="->", color="#2563EB", lw=1.4),
+        color="#0369A1",
+        bbox=dict(boxstyle="round,pad=0.32", fc="#F0F9FF", ec="#0284C7", lw=1),
+        arrowprops=dict(arrowstyle="->", color="#0284C7", lw=1.3),
     )
     ax.annotate(
-        "Rung 5a @ 160k:\n71.51 tok/s all-GPU",
+        "Rung 5a @ 160k:\n71.51 tok/s",
         xy=(160.0, 71.51),
-        xytext=(136.0, 91.0),
-        fontsize=8.8,
+        xytext=(153.0, 88.0),
+        fontsize=8.4,
+        fontweight="bold",
+        color="#0369A1",
+        bbox=dict(boxstyle="round,pad=0.32", fc="#F0F9FF", ec="#0284C7", lw=1),
+        arrowprops=dict(arrowstyle="->", color="#0284C7", lw=1.3),
+    )
+    ax.annotate(
+        "Rung 6 @ 256k: 55.53 tok/s all-GPU\n(12/12 needle incl. 128k, zero spill!)",
+        xy=(256.0, _bench_ts(r6, 0, 128, 262144)),
+        xytext=(168.0, 39.0),
+        fontsize=8.6,
         fontweight="bold",
         color="#1E3A8A",
-        bbox=dict(boxstyle="round,pad=0.35", fc="#EFF6FF", ec="#2563EB", lw=1),
-        arrowprops=dict(arrowstyle="->", color="#2563EB", lw=1.4),
+        bbox=dict(boxstyle="round,pad=0.35", fc="#EFF6FF", ec="#1D4ED8", lw=1.1),
+        arrowprops=dict(arrowstyle="->", color="#1D4ED8", lw=1.4),
     )
     ax.annotate(
         "Rung 2b WDDM spill cliff\n(2.03 tok/s, +1,797 MiB shared)",
         xy=(128.0, 2.03),
-        xytext=(66.0, 14.0),
-        fontsize=8.5,
+        xytext=(50.0, 13.0),
+        fontsize=8.4,
         fontweight="bold",
         color="#991B1B",
         bbox=dict(boxstyle="round,pad=0.3", fc="#FEF2F2", ec="#DC2626", lw=1),
@@ -279,18 +295,18 @@ def plot_context_depth_curve() -> Path:
     ax.annotate(
         "Rung 4a Hive @ 128k:\n51.01 tok/s (3.5 GiB free)",
         xy=(128.0, _bench_ts(r4a, 0, 128, 131072)),
-        xytext=(131.0, 29.0),
-        fontsize=8.5,
+        xytext=(136.0, 22.0),
+        fontsize=8.4,
         fontweight="bold",
         color="#115E59",
         bbox=dict(boxstyle="round,pad=0.3", fc="#F0FDFA", ec="#0F766E", lw=1),
         arrowprops=dict(arrowstyle="->", color="#0F766E", lw=1.3),
     )
 
-    ax.set_xlim(-4, 174)
-    ax.set_xticks([0, 16, 32, 64, 96, 128, 160])
-    ax.set_xticklabels(["0k", "16k", "32k", "64k", "96k", "128k", "160k"])
-    ax.set_ylim(-2, 122)
+    ax.set_xlim(-6, 272)
+    ax.set_xticks([0, 32, 64, 96, 128, 160, 192, 224, 256])
+    ax.set_xticklabels(["0k", "32k", "64k", "96k", "128k", "160k", "192k", "224k", "256k"])
+    ax.set_ylim(-2, 128)
     ax.set_xlabel("KV Context Depth (1k = 1,024 tokens)")
     ax.set_ylabel("Decode Throughput tg128 (tok/s)")
     ax.set_title("Context Depth Scaling & Windows WDDM Zero-Spill Envelope (RX 7900 XTX, 24 GB VRAM)", pad=12)

@@ -1,0 +1,48 @@
+# Agent Instructions — `eris-inkling-on-amd`
+
+Welcome! If you are an AI coding agent bootstrapping or extending this repository for **Inkling-2-Mini** on AMD GPUs, read **[`docs/getting-started.md`](docs/getting-started.md)** first — it is the full host probe, toolchain/model checklist, build guide, and pitfall manual written by the previous agent so you don't rediscover traps the hard way.
+
+---
+
+## Core Repository Map
+
+- **Benchmarks & Parity Harness (Apache-2.0/MIT):**
+  - [`bench/run_baseline.py`](bench/run_baseline.py) — 4-tier verification suite (`T1a` 10-prompt greedy/step-0 KL parity, `T1b`/`T2c` multi-depth needle recall & cold TTFT, `T1c` 1,024-token `near_dup8` anti-looping, `T2a`/`T2b` `llama-bench` & `llama-batched-bench`, `T3` Windows GPU VRAM & Shared Memory sampler).
+  - [`bench/run_cartridge_slot_bench.py`](bench/run_cartridge_slot_bench.py) — Makdok slot-cache cartridge TTFT benchmark (`RAM` + cold `NVMe` restore with `INKLING2_CACHE_TAIL`).
+  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` codec + 2-bit GPU page scan), `kv_arena_cli` staged DRAM/NVMe swaps, and `TwoTierWhtPool` (`3.12M` warm tokens).
+  - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) & [`bench/eval_rwht128_weights.py`](bench/eval_rwht128_weights.py) — WDDM `hipGraph` / `INKLING2_LAST_ROWS` ablations and offline `RWHT128` weight-rotation quantization check.
+  - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Rebuilds `docs/charts/*.png` and [`docs/results.md`](docs/results.md) directly from `results/*.json`.
+  - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and anti-looping detectors.
+- **AMD HIP Porting Stack & Build Scripts:**
+  - [`patches/README.md`](patches/README.md) — Exact base commits, HIP fixes, and build instructions.
+  - [`patches/construct-llama-hive-hip-gfx1100.patch`](patches/construct-llama-hive-hip-gfx1100.patch) & [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) — Reproducible AMD HIP (`gfx1100`) ports of `godspede/construct-llama-hive` (`0001–0005`, `kv_arena`, `gguf_stream_requant_multi`, `ikv_wht`).
+  - [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) — Windows ROCm + Clang + Ninja build helper.
+- **Specs, Results & Community Research:**
+  - [`docs/getting-started.md`](docs/getting-started.md) — **Read this first** before installing, building, or running benchmarks (includes the **Addendum for Other AMD GPU Architectures & VRAM Tiers**).
+  - [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
+
+---
+
+## Non-Negotiable Agent Rules
+
+1. **Probe the host before assuming paths, VRAM, or ISA:** Desktop Windows holds `~3.8–5.1 GiB` of your 24 GB VRAM (`gfx1100`), leaving `~19–20.5 GiB` usable. Check `Get-CimInstance` / `rocm-smi` and free disk (`>= 60 GiB` recommended) before downloading GGUFs.
+2. **Prepend unified ROCm SDK DLLs on Windows:** Whenever invoking any HIP binary (`llama-bench.exe`, `llama-server.exe`, `gguf_stream_requant_multi.exe`, `ikv_wht_cli.exe`, `kv_arena_cli.exe`), prepend your ROCm SDK `bin/` directory (locally `work/rocm-sdk/bin`) to `PATH`.
+3. **Never commit binaries, weights, or scratch directories:** `models/`, `tools/bin/`, `work/`, `*.gguf`, `*.safetensors`, and `.ikv`/pool scratch files are gitignored. Never copy `work/ikv-pool` into tracked folders, and always clean temporary GPU processes before committing.
+4. **Strict License Boundary (`Apache-2.0/MIT` vs `GPL-3.0`):** Keep all tracked code (`bench/`, `patches/`, `scripts/`, `tests/`) Apache-2.0/MIT compatible. Never copy or vendor GPL-3.0 code from `Eriskii/erisinky`, `Eriskii/inkling-ikv`, or `orual/inkspren` — invoke GPL engines only as external black-box binaries if comparing baselines.
+5. **No Unverified Speed Claims — Always Pass the 4-Tier Gate:** Never publish a throughput win without checked `T1a` parity (`step0_mean_kl` against a prefix-locked FP16-KV reference), `T1b` needle recall, `T1c` prose anti-looping (`exact_dup8 == 0`, `near_dup8 == 0`), and `T3` zero shared-memory spill (`delta_shared_gpu_mem_mib` low). Also remember **Windows WDDM isolates long-context runs cleanly only when depths `>= 65,536` run in fresh subprocesses** (`bench/run_baseline.py` handles this automatically).
+6. **Follow GGUF schema & block-alignment constraints:**
+   - Makdok's `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`inkling2`, 734 tensors) uses native `NVFP4` (`type 40`) on `blk.0..19` and is **not** interchangeable with upstream `inkling2_loop` (744 tensors) GGUFs.
+   - `blk.*.ffn_down_exps.weight` has `ne0 = 1152` (divisible by `32`, **not** `256`) -> re-quantize `ffn_down_exps` with `iq4_nl`/`q4_0`, never `q4_K`/`q6_K`!
+
+---
+
+## Standard Verification Commands
+
+```powershell
+# CPU-only unit checks + table rendering (no GPU required)
+python -m unittest discover -s tests -v
+python bench/render_results.py
+
+# Regenerate charts (requires matplotlib)
+work\rocm-venv\Scripts\python.exe bench/plot_charts.py
+```

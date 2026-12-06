@@ -88,8 +88,8 @@ def render_markdown(results_dir: Path) -> str:
         "",
         "## Tier 2 — Throughput & Batch Scaling (`tok/s`)",
         "",
-        "| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `tg128 @ 128k` | `B=1 / B=4 / B=8` | Effective Decode |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `tg128 @ 128k` | `tg128 @ 192k` | `tg128 @ 256k` | `B=1 / B=4 / B=8` | Effective Decode |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
     for d in runs:
@@ -107,7 +107,7 @@ def render_markdown(results_dir: Path) -> str:
             pp512 = f"{float(t2['t2_engine_bench']['prefill_tok_s']):.2f} (p23)"
 
         lines.append(
-            "| `{run}` | `{be}` | `{kv}` | {pp512} | {pp2048} | {pp4096} | {tg0} | {tg4k} | {tg16k} | {tg32k} | {tg64k} | {tg128k} | {batch} | {eff} |".format(
+            "| `{run}` | `{be}` | `{kv}` | {pp512} | {pp2048} | {pp4096} | {tg0} | {tg4k} | {tg16k} | {tg32k} | {tg64k} | {tg128k} | {tg192k} | {tg256k} | {batch} | {eff} |".format(
                 run=meta["run_id"],
                 be=meta["backend"],
                 kv=meta["kv_type"],
@@ -120,6 +120,8 @@ def render_markdown(results_dir: Path) -> str:
                 tg32k=_find_bench_row(t2a, 0, 128, 32768),
                 tg64k=_find_bench_row(t2a, 0, 128, 65536),
                 tg128k=_find_bench_row(t2a, 0, 128, 131072),
+                tg192k=_find_bench_row(t2a, 0, 128, 196608),
+                tg256k=_find_bench_row(t2a, 0, 128, 262144),
                 batch=batch_cell,
                 eff=_format_effective_decode(d),
             )
@@ -332,6 +334,62 @@ def render_markdown(results_dir: Path) -> str:
             ]
         )
 
+    ab_256 = results_dir / "ablation_bonus_256k_win.json"
+    if ab_256.exists():
+        b2 = json.loads(ab_256.read_text(encoding="utf-8"))
+        te = b2.get("token_embd_ab", {})
+        eg, ec = te.get("embd_gpu", {}), te.get("embd_cpu", {})
+        mak_ok = [
+            f"`{p['label']}`: **{p['tg128_tok_s']} tok/s** ({p['elapsed_s']}s)"
+            for p in b2.get("envelope_probes", [])
+            if p.get("engine") == "makdok_requant_cpuembd" and p.get("status") == "ok"
+        ]
+        lines.extend(
+            [
+                "",
+                "## Bonus Ablation 1A — Host-Mapped `token_embd.weight=CPU` & `256k` All-GPU Envelope",
+                "",
+                f"- **`token_embd` GPU vs CPU (`-ub 1024`):** GPU (`pp512={eg.get('pp512')}`, `tg128@0={eg.get('tg128_d0')}`, `16k={eg.get('tg128_d16384')}`) vs CPU (`pp512={ec.get('pp512')}`, `tg128@0={ec.get('tg128_d0')}`, `16k={ec.get('tg128_d16384')}`) — ~0% penalty while freeing ~362 MiB VRAM.",
+                f"- **Makdok Re-Quant + `token_embd=CPU` (`q8_0/q4_0` KV) All-GPU Envelope:** {', '.join(mak_ok)}.",
+            ]
+        )
+
+    ab_swa = results_dir / "ablation_iska_swa_drop_win.json"
+    if ab_swa.exists():
+        bs = json.loads(ab_swa.read_text(encoding="utf-8")).get("arms", {})
+        s0, s10 = bs.get("swa_drop_0", {}), bs.get("swa_drop_10", {})
+        lines.extend(
+            [
+                "",
+                "## Bonus Ablation 1B — Unselective 10-SWA KV-Drop 4-Tier Gate (`INKLING2_SWA_DROP_N`)",
+                "",
+                "| Arm | `tg128 @ 4k` | `tg128 @ 16k` | Greedy Match | `step0_mean_kl` | `8k` Needle | Prose `near_dup8` (`exact`) | Verdict |",
+                "|---|---:|---:|---:|---:|---:|---:|---|",
+                f"| Baseline (`drop=0`) | {s0.get('t2a', {}).get('0/128@4096', '—')} | {s0.get('t2a', {}).get('0/128@16384', '—')} | `{s0.get('greedy_matches')}/{s0.get('total_tokens')}` | `{s0.get('step0_mean_kl', 0):.3f}` | `{s0.get('needle_8k')}` | `{s0.get('prose_near_dup8')} ({s0.get('prose_exact_dup8')})` | **PASS** |",
+                f"| Drop First 10 SWA (`drop=10`) | {s10.get('t2a', {}).get('0/128@4096', '—')} | {s10.get('t2a', {}).get('0/128@16384', '—')} | `{s10.get('greedy_matches')}/{s10.get('total_tokens')}` | `{s10.get('step0_mean_kl', 0):.3f}` | `{s10.get('needle_8k')}` | `{s10.get('prose_near_dup8')} ({s10.get('prose_exact_dup8')})` | **FAIL (KL + Loop)** |",
+            ]
+        )
+
+    ab_rwht = results_dir / "ablation_rwht128_weight_quant_win.json"
+    if ab_rwht.exists():
+        br = json.loads(ab_rwht.read_text(encoding="utf-8"))
+        sm = br.get("summary", {})
+        lines.extend(
+            [
+                "",
+                "## Bonus Ablation 2 — `RWHT128` Core Weight-Rotation Quantization Error (`blk.6..17`)",
+                "",
+                f"- **Evaluated `{sm.get('tensors_evaluated')}` Looped-Core `Q8_0` matrices (`{br.get('meta', {}).get('source_gguf')}`):** Mean block-32 MSE reduction **`{sm.get('mean_sym4_b32_mse_reduction_pct')}%`** (4-bit) / **`{sm.get('mean_sym5_b32_mse_reduction_pct')}%`** (5-bit).",
+                "",
+                "| Tensor | Kurtosis Raw -> `RWHT128` | 4-bit MSE Reduction | 5-bit MSE Reduction |",
+                "|---|---:|---:|---:|",
+            ]
+        )
+        for t in br.get("tensors", []):
+            lines.append(
+                f"| `{t.get('tensor')}` | `{t.get('kurtosis_raw'):.2f}` -> **`{t.get('kurtosis_rwht128'):.2f}`** | **+{t.get('sym4_b32', {}).get('mse_reduction_pct')}%** | **+{t.get('sym5_b32', {}).get('mse_reduction_pct')}%** |"
+            )
+
     lines.extend(
         [
             "",
@@ -340,8 +398,10 @@ def render_markdown(results_dir: Path) -> str:
             "| Reference | Hardware / OS | Model / Backend | Published Numbers |",
             "|---|---|---|---|",
             "| **Eris (`Eriskii/erisinky`)** | Apple M5 Pro (48 GB unified, macOS) | `Inkling-2-Mini-Q4_K_M.gguf` (`erisinky` Metal 4) | Stock dense: `63 tok/s` decode, `2,200 tok/s` prefill; `--fast` Turbo: `88–136 tok/s` |",
-            "| **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Patched `0001–0003`: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |",
+            "| **President Goku (`construct-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `Inkling-2-Mini-IQ4_NL.gguf` (`llama.cpp` CUDA) | Stock `llama.cpp`: `56.5 tok/s` (`B=1` 4k); Dec 1 fused: `92.58 tok/s` (`B=1`), `313.7 tok/s` (`B=8`) |",
+            "| **President Goku Dec 6 (`inkling-llama-hive`)** | RTX 3090 Ti (24 GB, Windows 11) | `LoopQ6K-DownQ51-Core-RWHT128` + `DFlash2-Mix` | **`169.0 tok/s`** code / `117.1` prose (`p24-fuse`), `0.00394` BF16 KL, `MFlashKV v2` `29.1 MiB` index |",
             "| **Jake / `dave-9000ish` (`erisinky#12`)** | RX 6750 XT (`gfx1031`, 12 GB, Linux ROCm 7.13) | `FF1024-Healed-Q2_K` (`erisinky` vs `llama.cpp`) | `erisinky` ROCm: `78.4–89.6 tok/s` decode / `259.2 tok/s` prefill vs `llama.cpp` ROCm: `56.3 tok/s` decode |",
+            "| **Orual (`orual/inkspren`)** | RX 9070 XT (`gfx1201`, 16 GB, Linux ROCm) | `UD-IQ3_XXS` (`10.9 GiB`) + `DFlash2` (`KV8` / `ColdCache`) | `145.6 tok/s` Criterion greedy / `138.6` CLI mean, `3,574–3,904` prefill, `90–149 tok/s` spilled `45K–267K` |",
             "| **Makdok (`Makdok/llama.cpp-inkling2-amd`)** | RX 7900 XTX (`gfx1100`, 24 GB, Linux ROCm) | `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`llama.cpp` HIP) | `~3,000 tok/s` prefill, `~110 tok/s` decode, up to `262,144` ctx (without Windows desktop reservation) |",
             "",
         ]

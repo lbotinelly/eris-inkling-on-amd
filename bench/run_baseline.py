@@ -93,6 +93,7 @@ def _run_llama_bench(
     reps: int,
     prefill_sizes: list[int],
     depths: list[int],
+    bench_extra_args: list[str],
     env: dict[str, str],
     monitor: ResourceMonitor,
 ) -> list[dict[str, Any]]:
@@ -177,7 +178,8 @@ def _run_llama_bench(
                     "json",
                 ]
             )
-    for cmd in cmds:
+    for base_cmd in cmds:
+        cmd = base_cmd + list(bench_extra_args)
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         monitor.add_pid(proc.pid)
         try:
@@ -209,6 +211,7 @@ def _run_batched_bench(
     model_path: Path,
     kv_type_k: str,
     kv_type_v: str,
+    bench_extra_args: list[str],
     env: dict[str, str],
     monitor: ResourceMonitor,
 ) -> list[dict[str, Any]]:
@@ -238,7 +241,7 @@ def _run_batched_bench(
         "1,4,8",
         "--output-format",
         "jsonl",
-    ]
+    ] + list(bench_extra_args)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     monitor.add_pid(proc.pid)
     try:
@@ -602,6 +605,7 @@ def main() -> int:
     ap.add_argument("--spec-type", default=None)
     ap.add_argument("--spec-draft-model", type=Path, default=None)
     ap.add_argument("--spec-draft-n-max", type=int, default=5)
+    ap.add_argument("--bench-extra-arg", action="append", default=[])
     ap.add_argument("--server-extra-arg", action="append", default=[])
     ap.add_argument("--skip-llama-bench", action="store_true")
     ap.add_argument("--port", type=int, default=18081)
@@ -638,9 +642,9 @@ def main() -> int:
             t2b: list[dict[str, Any]] = []
         else:
             print(f"[{args.run_id}] Running T2a llama-bench...", flush=True)
-            t2a = _run_llama_bench(bench_exe, args.model, kv_type_k, kv_type_v, args.reps, prefill_sizes, depths, env, monitor)
+            t2a = _run_llama_bench(bench_exe, args.model, kv_type_k, kv_type_v, args.reps, prefill_sizes, depths, args.bench_extra_arg, env, monitor)
             print(f"[{args.run_id}] Running T2b llama-batched-bench...", flush=True)
-            t2b = _run_batched_bench(batched_exe, args.model, kv_type_k, kv_type_v, env, monitor)
+            t2b = _run_batched_bench(batched_exe, args.model, kv_type_k, kv_type_v, args.bench_extra_arg, env, monitor)
         print(f"[{args.run_id}] Running Tier 1 via llama-server...", flush=True)
         t1 = _run_server_tier1(
             server_exe=server_exe,
