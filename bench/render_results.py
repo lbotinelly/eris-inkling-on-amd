@@ -85,6 +85,7 @@ def render_markdown(results_dir: Path) -> str:
         "![Context Depth Scaling](charts/context_depth_curve.png)",
         "![Cartridge TTFT & Page Scan](charts/cartridge_ttft_speedup.png)",
         "![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)",
+        "![Vanilla vs. Kitted-Out Inkling Payoff](charts/vanilla_vs_kitted_payoff.png)",
         "",
         "## Tier 2 — Throughput & Batch Scaling (`tok/s`)",
         "",
@@ -393,6 +394,38 @@ def render_markdown(results_dir: Path) -> str:
         for t in br.get("tensors", []):
             lines.append(
                 f"| `{t.get('tensor')}` | `{t.get('kurtosis_raw'):.2f}` -> **`{t.get('kurtosis_rwht128'):.2f}`** | **+{t.get('sym4_b32', {}).get('mse_reduction_pct')}%** | **+{t.get('sym5_b32', {}).get('mse_reduction_pct')}%** |"
+            )
+
+    ab_demo = results_dir / "demo_vanilla_vs_kitted_character_win.json"
+    if ab_demo.exists():
+        dm = json.loads(ab_demo.read_text(encoding="utf-8"))
+        da = dm.get("arms", {})
+        rocm_w = float(da.get("vanilla_rocm", {}).get("wait_to_first_token_ms") or 0.0)
+        lines.extend(
+            [
+                "",
+                "## Practical Payoff — `~16k` Character `.md` Workflow (`demo_vanilla_vs_kitted_character_win.json`)",
+                "",
+                "| Arm | Wait to 1st Word (`TTFT`) | 192-Tok Reply | Total Wall Time | Wait Speedup vs. Vanilla ROCm | In-Character Recall |",
+                "|---|---:|---:|---:|---:|:---:|",
+            ]
+        )
+        rows_dm = [
+            ("Vanilla Vulkan (no cartridge)", "vanilla_vulkan"),
+            ("Vanilla ROCm (no cartridge)", "vanilla_rocm"),
+            ("Kitted-Out Cold (`companion` preset)", "kitted_cold"),
+            ("Kitted-Out NVMe `.bin` Cartridge", "kitted_nvme_cartridge"),
+            ("Kitted-Out Warm RAM Cartridge", "kitted_ram_cartridge"),
+        ]
+        for label_dm, key_dm in rows_dm:
+            r_dm = da.get(key_dm, {})
+            w_ms = float(r_dm.get("wait_to_first_token_ms") or 0.0)
+            g_ms = float(r_dm.get("predicted_ms") or 0.0)
+            tot_ms = float(r_dm.get("total_wall_ms") or 0.0)
+            sp_w = rocm_w / max(0.01, w_ms)
+            rec = "PASS" if (r_dm.get("recall_tavern") and r_dm.get("recall_oath")) else "FAIL"
+            lines.append(
+                f"| {label_dm} | `{w_ms / 1000.0:.2f} s` | `{g_ms / 1000.0:.2f} s` (`{float(r_dm.get('decode_tok_s') or 0.0):.1f}` tok/s) | `{tot_ms / 1000.0:.2f} s` | **`{sp_w:.1f}x`** | `{rec}` |"
             )
 
     lines.extend(

@@ -539,6 +539,115 @@ def plot_kv_fidelity_vs_vram() -> Path:
     return out
 
 
+def plot_vanilla_vs_kitted_payoff() -> Path:
+    demo = _load("demo_vanilla_vs_kitted_character_win.json")
+    r0r = _load("rung0_vanilla_llama_rocm_win.json")
+    r05a = _load("rung0_5a_llama_rocm_q4kv_win.json")
+    r2c = _load("rung2c_makdok_hip_dspark_win.json")
+    r5a = _load("rung5a_hybrid_makdok_requant_131k_win.json")
+    r6 = _load("rung6_makdok_requant_cpuembd_longctx_win.json")
+    ab_t = _load("ablation_rdna3_tunables_win.json")
+
+    arms = demo["arms"]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.8, 6.4), gridspec_kw={"width_ratios": [1.15, 1.0]})
+    fig.subplots_adjust(left=0.19, right=0.96, top=0.82, bottom=0.14, wspace=0.45)
+
+    # Left panel: Real ~16k character .md + 192-tok reply wall-clock comparison
+    arm_specs = [
+        ("Vanilla Vulkan\n(Q4_K_M, no cartridge)", arms["vanilla_vulkan"]),
+        ("Vanilla ROCm\n(Q4_K_M, no cartridge)", arms["vanilla_rocm"]),
+        ("Kitted-Out Cold\n(NVFP4 + DSpark)", arms["kitted_cold"]),
+        ("Kitted-Out NVMe .bin\n(Restore + DSpark)", arms["kitted_nvme_cartridge"]),
+        ("Kitted-Out RAM Cache\n(Warm slot + DSpark)", arms["kitted_ram_cartridge"]),
+    ]
+    labels = [s[0] for s in arm_specs]
+    waits = [float(s[1]["wait_to_first_token_ms"]) / 1000.0 for s in arm_specs]
+    gens = [float(s[1]["predicted_ms"]) / 1000.0 for s in arm_specs]
+    totals = [w + g for w, g in zip(waits, gens)]
+    rocm_wait = waits[1]
+    rocm_tot = totals[1]
+
+    y = np.arange(len(labels))
+    ax1.barh(y, waits, height=0.55, color="#EA580C", edgecolor="#334155", linewidth=0.5, label="Wait to 1st word (Prefill / Load)")
+    ax1.barh(y, gens, left=waits, height=0.55, color="#0284C7", edgecolor="#334155", linewidth=0.5, label="192-tok In-Character Reply")
+
+    for i, (w, g, tot) in enumerate(zip(waits, gens, totals)):
+        if i >= 3:
+            ttft_x = rocm_wait / max(0.01, w)
+            tot_x = rocm_tot / max(0.01, tot)
+            note = f"{tot:.2f}s  ({ttft_x:.1f}x TTFT / {tot_x:.1f}x total)"
+            col = "#047857"
+        else:
+            note = f"{tot:.2f}s  (wait {w:.2f}s)"
+            col = "#0F172A"
+        ax1.text(tot + 0.25, y[i], note, va="center", ha="left", fontsize=8.5, fontweight="bold", color=col)
+
+    ax1.invert_yaxis()
+    ax1.set_xlim(0, 23.5)
+    ax1.set_yticks(y)
+    ax1.set_yticklabels(labels)
+    ax1.set_xlabel("Wall-Clock Seconds (Lower is Faster)")
+    ax1.set_title("16k-Token Character .md -> 192-Tok Reply (Live Server)", fontsize=11.5)
+    ax1.legend(loc="lower right", fontsize=8.3, framealpha=0.96)
+    ax1.grid(axis="x")
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+
+    # Right panel: Headline payoff multipliers (Vanilla ROCm -> Kitted-Out)
+    pp_rocm = _bench_ts(r0r, 2048, 0, 0) or 1471.03
+    pp_kitted = float(ab_t["inkling2_last_rows"]["last_rows_16"]["pp2048"])
+    srv_base = float(r05a["tier2_throughput"]["t2_server_decode"]["predicted_per_second"])
+    srv_kitted = float(r2c["tier2_throughput"]["t2_server_decode"]["predicted_per_second"])
+    b8_base = _batch_ts(r0r, 8) or 200.97
+    b8_kitted = _batch_ts(r5a, 8) or 376.44
+    ctx_base_k = 20.0
+    ctx_kitted_k = round(float(r6["meta"]["ctx_size"]) / 1024.0)
+    ctx_kitted_k = 256.0 if ctx_kitted_k >= 256 else ctx_kitted_k
+
+    mult_rows = [
+        ("Character .md TTFT Wait\n(16k RAM Cartridge)", rocm_wait / waits[4], f"{waits[1]:.2f}s -> {waits[4]:.2f}s"),
+        ("All-GPU Zero-Spill Context\n(Windows Desktop)", ctx_kitted_k / ctx_base_k, "20k -> 256k tok"),
+        ("Server Decode Speed\n(Vanilla q4 -> DSpark)", srv_kitted / srv_base, f"{srv_base:.1f} -> {srv_kitted:.1f} tok/s"),
+        ("Prefill Speed (pp2048)\n(NVFP4 + LAST_ROWS=16)", pp_kitted / pp_rocm, f"{pp_rocm:.0f} -> {pp_kitted:.0f} tok/s"),
+        ("8-Slot Swarm Aggregate\n(B=8 Batched)", b8_kitted / b8_base, f"{b8_base:.0f} -> {b8_kitted:.0f} tok/s"),
+    ]
+    m_labels = [m[0] for m in mult_rows]
+    m_vals = [m[1] for m in mult_rows]
+    m_notes = [m[2] for m in mult_rows]
+    m_cols = ["#059669", "#0D9488", "#0284C7", "#2563EB", "#7C3AED"]
+
+    y2 = np.arange(len(m_labels))
+    bars2 = ax2.barh(y2, m_vals, height=0.55, color=m_cols, edgecolor="#334155", linewidth=0.5)
+    for bar, mult, desc in zip(bars2, m_vals, m_notes):
+        ax2.text(mult + 0.4, bar.get_y() + bar.get_height() / 2, f"{mult:.1f}x  ({desc})", va="center", ha="left", fontsize=8.5, fontweight="bold", color="#0F172A")
+
+    ax2.axvline(1.0, color="#64748B", linestyle=":", linewidth=1.1)
+    ax2.invert_yaxis()
+    ax2.set_xlim(0, 31.0)
+    ax2.set_yticks(y2)
+    ax2.set_yticklabels(m_labels)
+    ax2.set_xlabel("Speed / Capacity Multiplier vs. Vanilla ROCm (Higher is Better)")
+    ax2.set_title("Overall Kitted-Out Payoff Across Key Dimensions", fontsize=11.5)
+    ax2.grid(axis="x")
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.suptitle("Vanilla Inkling vs. Kitted-Out Inkling on RX 7900 XTX (Windows 11 Desktop)", fontsize=14, fontweight="bold", y=0.95)
+    fig.text(
+        0.5,
+        0.025,
+        "Left: Measured live character bible (.md, 15,981 tokens -> 192-tok reply, recall 100% across all arms, zero shared spill). Right: Vanilla ROCm baseline vs. final stacked Rung 2c/5a/6.",
+        ha="center",
+        fontsize=8.3,
+        color="#475569",
+    )
+
+    out = CHARTS / "vanilla_vs_kitted_payoff.png"
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+    return out
+
+
 def main() -> int:
     CHARTS.mkdir(parents=True, exist_ok=True)
     _style()
@@ -547,6 +656,7 @@ def main() -> int:
         plot_context_depth_curve(),
         plot_cartridge_ttft_speedup(),
         plot_kv_fidelity_vs_vram(),
+        plot_vanilla_vs_kitted_payoff(),
     ]
     for p in outs:
         print("Generated:", p.relative_to(ROOT), f"({p.stat().st_size // 1024} KiB)")

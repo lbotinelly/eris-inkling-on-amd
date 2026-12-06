@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "kind": "vanilla_vs_kitted_character_demo",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "approx_prompt_tokens": 9500,
+    "n_predict": 192,
+    "timestamp_utc": "2026-12-06T19:15:53.895435+00:00"
+  },
+  "arms": {
+    "vanilla_vulkan": {
+      "tokens_evaluated": 15981,
+      "tokens_cached": 16172,
+      "tokens_predicted": 192,
+      "prompt_ms": 10452.35,
+      "prompt_tok_s": 1528.94,
+      "restore_ms": 0.0,
+      "wait_to_first_token_ms": 10452.35,
+      "predicted_ms": 3218.72,
+      "decode_tok_s": 59.34,
+      "total_wall_ms": 13671.07,
+      "recall_tavern": true,
+      "recall_oath": true,
+      "preview": "I keep my thoughts in the Copper Astrolabe, a cramped chartroom tavern beside Pier 4 where old pilots drink spiced chicory. It\u2019s the one place where the brass fittings and the smell of old paper make the harbor feel like a map I can trust.\n\nMy personal oath is \u201cKeep the harbor be"
+    },
+    "vanilla_rocm": {
+      "tokens_evaluated": 15981,
+      "tokens_cached": 16172,
+      "tokens_predicted": 192,
+      "prompt_ms": 10665.66,
+      "prompt_tok_s": 1498.36,
+      "restore_ms": 0.0,
+      "wait_to_first_token_ms": 10665.66,
+      "predicted_ms": 2720.47,
+      "decode_tok_s": 70.21,
+      "total_wall_ms": 13386.13,
+      "recall_tavern": true,
+      "recall_oath": true,
+      "preview": "I keep my thoughts in the Copper Astrolabe, a cramped chartroom tavern beside Pier 4 where old pilots drink spiced chicory. I rub my scarred left thumb along an unlit brass pocket lighter when the numbers won't settle, and the salt-warped surveyor's notebook stays close to my che"
+    },
+    "kitted_cold": {
+      "tokens_evaluated": 15981,
+      "tokens_cached": 16172,
+      "tokens_predicted": 192,
+      "prompt_ms": 6182.38,
+      "prompt_tok_s": 2584.93,
+      "restore_ms": 0.0,
+      "wait_to_first_token_ms": 6182.38,
+      "predicted_ms": 1910.68,
+      "decode_tok_s": 99.96,
+      "total_wall_ms": 8093.06,
+      "recall_tavern": true,
+      "recall_oath": true,
+      "preview": "I keep my thoughts in the Copper Astrolabe, a cramped chartroom tavern beside Pier 4 where old pilots drink spiced chicory. There I rub my scarred left thumb along the unlit brass pocket lighter and let the harbor breathe around me.\n\nMy oath is simple: \"Keep the harbor beacon lit"
+    },
+    "cartridge_save": {
+      "save_ms": 504.67,
+      "n_saved": 16172,
+      "file_mib": 746.71
+    },
+    "kitted_ram_cartridge": {
+      "tokens_evaluated": 15962,
+      "tokens_cached": 16153,
+      "tokens_predicted": 192,
+      "prompt_ms": 534.75,
+      "prompt_tok_s": 929.41,
+      "restore_ms": 0.0,
+      "wait_to_first_token_ms": 534.75,
+      "predicted_ms": 2246.28,
+      "decode_tok_s": 85.03,
+      "total_wall_ms": 2781.03,
+      "recall_tavern": true,
+      "recall_oath": true,
+      "preview": "The Copper Astrolabe. It\u2019s cramped, smells of spiced chicory and old brass, and it\u2019s the one place where the harbor doesn\u2019t shout.\n\nKeep the harbor beacon lit until the third tide.\n\nThat\u2019s the oath. I\u2019ll keep it.\n\nThe harbor watch can take note: the beacon\u2019s lit, the oil\u2019s low, a"
+    },
+    "kitted_nvme_cartridge": {
+      "tokens_evaluated": 15962,
+      "tokens_cached": 16153,
+      "tokens_predicted": 192,
+      "prompt_ms": 755.56,
+      "prompt_tok_s": 657.79,
+      "restore_ms": 489.89,
+      "wait_to_first_token_ms": 1245.45,
+      "predicted_ms": 2227.03,
+      "decode_tok_s": 85.76,
+      "total_wall_ms": 3472.48,
+      "recall_tavern": true,
+      "recall_oath": true,
+      "preview": "The Copper Astrolabe. It\u2019s cramped, smells of spiced chicory and old brass, and it\u2019s the one place where the harbor doesn\u2019t shout.\n\nKeep the harbor beacon lit until the third tide.\n\nThat\u2019s the oath. I\u2019ll keep it.\n\nThe harbor watch can take note: the beacon\u2019s lit, the oil\u2019s low, a"
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 4873.42,
+    "peak_dedicated_vram_mib": 23301.56,
+    "delta_vram_mib": 18428.14,
+    "min_free_vram_mib": 1258.44,
+    "baseline_shared_gpu_mem_mib": 551.19,
+    "peak_shared_gpu_mem_mib": 867.58,
+    "delta_shared_gpu_mem_mib": 316.39,
+    "peak_host_rss_mib": 17311.09,
+    "samples": 100
+  }
+}

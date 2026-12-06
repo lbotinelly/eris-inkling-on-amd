@@ -8,6 +8,7 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 ![Context Depth Scaling](charts/context_depth_curve.png)
 ![Cartridge TTFT & Page Scan](charts/cartridge_ttft_speedup.png)
 ![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)
+![Vanilla vs. Kitted-Out Inkling Payoff](charts/vanilla_vs_kitted_payoff.png)
 
 ## Tier 2 — Throughput & Batch Scaling (`tok/s`)
 
@@ -133,6 +134,16 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 | `blk.17.attn_output.weight` | `4.09` -> **`3.50`** | **+8.52%** | **+8.5%** |
 | `blk.17.attn_k.weight` | `4.33` -> **`3.00`** | **+15.48%** | **+15.16%** |
 | `blk.17.attn_v.weight` | `4.63` -> **`3.01`** | **+16.37%** | **+16.25%** |
+
+## Practical Payoff — `~16k` Character `.md` Workflow (`demo_vanilla_vs_kitted_character_win.json`)
+
+| Arm | Wait to 1st Word (`TTFT`) | 192-Tok Reply | Total Wall Time | Wait Speedup vs. Vanilla ROCm | In-Character Recall |
+|---|---:|---:|---:|---:|:---:|
+| Vanilla Vulkan (no cartridge) | `10.45 s` | `3.22 s` (`59.3` tok/s) | `13.67 s` | **`1.0x`** | `PASS` |
+| Vanilla ROCm (no cartridge) | `10.67 s` | `2.72 s` (`70.2` tok/s) | `13.39 s` | **`1.0x`** | `PASS` |
+| Kitted-Out Cold (`companion` preset) | `6.18 s` | `1.91 s` (`100.0` tok/s) | `8.09 s` | **`1.7x`** | `PASS` |
+| Kitted-Out NVMe `.bin` Cartridge | `1.25 s` | `2.23 s` (`85.8` tok/s) | `3.47 s` | **`8.6x`** | `PASS` |
+| Kitted-Out Warm RAM Cartridge | `0.53 s` | `2.25 s` (`85.0` tok/s) | `2.78 s` | **`19.9x`** | `PASS` |
 
 ## External Published Reference Context (Different Hardware & Configs)
 

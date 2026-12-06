@@ -85,7 +85,11 @@ python scripts/cartridge.py arena-demo --tokens 4000
 
 ## 7. What paid off (and what was the most fun)
 
-Looking back at where this started, a regular Windows 11 gaming PC with a single RX 7900 XTX went from `58.86 tok/s` Vulkan prefill and a `20k` FP16 ceiling to `4,435.64 tok/s` prefill, `173.97 tok/s` speculative DSpark decode (`169.16 tok/s` at `131k`), `376.44 tok/s` aggregate across 8 swarm slots, `0.2246` `step0_mean_kl` on live 4-bit KV via Rademacher `WHT-128`, and all-GPU `256k` zero-spill context (`55.53 tok/s`, `12/12` needle recall).
+Looking back at where this started, a regular Windows 11 gaming PC with a single RX 7900 XTX went from `58.86 tok/s` Vulkan `llama-bench` prefill and a `20k` FP16 ceiling to `4,435.64 tok/s` prefill, `173.97 tok/s` speculative DSpark decode (`169.16 tok/s` at `131k`), `376.44 tok/s` aggregate across 8 swarm slots, `0.2246` `step0_mean_kl` on live 4-bit KV via Rademacher `WHT-128`, and all-GPU `256k` zero-spill context (`55.53 tok/s`, `12/12` needle recall).
+
+![Vanilla vs. Kitted-Out Inkling Payoff](charts/vanilla_vs_kitted_payoff.png)
+
+To see how that feels in practice rather than only on synthetic benchmarks, I ran a head-to-head character-sheet test (`results/demo_vanilla_vs_kitted_character_win.json`): loading a `15,981`-token Markdown character bible and answering in character with a `192`-token reply. On vanilla `llama.cpp` without cartridges (`Vulkan` or `ROCm`), every reply waited `10.45 s` to `10.67 s` before printing its first word (`13.39 s` to `13.67 s` total). With the kitted-out `companion` preset (`Makdok NVFP4`, compressed coda, `DSpark`), cold prefill dropped to `6.18 s`, restoring a saved `.bin` cartridge from NVMe dropped wait time to `1.25 s` (`8.6x` faster wait, `3.47 s` total), and warming from the slot RAM cache dropped wait time to `0.53 s` (`19.9x` faster wait, `2.78 s` total), with every arm passing 100% character fact recall and zero Shared Memory spill.
 
 The biggest wins were rarely single magic flags. My favorite part of the whole project was watching ideas from three different people snap together: keeping Makdok's native `NVFP4` layers untouched, trimming only the single-pass coda with Goku's streaming re-quantizer, borrowing Orual's `-ot token_embd.weight=CPU`, and finally catching that one sneaky `-ub 512` WDDM scratch fix to make `256k` stick cleanly inside VRAM. Right behind that was watching the 4-tier gate catch `INKLING2_SWA_DROP_N=10` looping at `106` `near_dup8` repeats before it could sneak in as a fake speedup.
 
