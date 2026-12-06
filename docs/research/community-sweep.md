@@ -5,14 +5,39 @@
 
 ---
 
-## 1. Bluesky Live Search Status
+## 1. Authenticated Bluesky Global Sweep (`2026-12-06` via `ghostlight`)
 
-- **Status:** Blocked / Authentication Required when logged out (`HTTP 403` on `public.api.bsky.app/xrpc/app.bsky.feed.searchPostsV2` preflight `OPTIONS` / CORS failure on `GET`).
-- **Observed UI Message (`https://bsky.app/search`):**
-  > *"Search is currently unavailable when logged out. Sign in or create an account to search for news, sports, politics, and everything else happening on Bluesky."*
-- **Actionability:** Verified without login; we did **not** attempt any auth bypass. If you sign into Bluesky in the built-in browser pane later, we can re-run a targeted authenticated Bluesky search on `bsky.app/search` in one follow-up pass.
+- **Method:** Queried `https://bsky.app/search` inside the user's authenticated Chromium session via `ghostlight` MCP across `Inkling-2-Mini`, `inkling rocm`, `inkling amd`, `inkling dflash`, `inkling dspark`, `inkling cartridge`, and `inkling ikv` (`inkling2 rocm` returned 0 results), plus inspected `@presidentgoku.bsky.social`, `@iskamag.com`, and `@eriskii.net`.
 
-*(Meanwhile, Bluesky posts and threads previously indexed on the public web and linked repositories were cross-checked via web search and direct source inspection below.)*
+### Newly Discovered Community Projects & Techniques (Observed `2026-12-06`)
+
+| Author (`Handle`) | Repo / Reference | Platform / Scope | Key Observed Technique & Claims |
+|---|---|---|---|
+| **President Goku** (`@presidentgoku.bsky.social`, `7h` ago) | `famelos.com`: *Inkling 2 Mini on an RTX 3090 Ti: 169 tok/s, Loop-Aware ~Q6 Core, and 128K–1M MFlashKV v2* | Windows RTX 3090 Ti (`llama.cpp` CUDA) | **169.0 tok/s** bit-exact decode on `17.74 GiB` via `LoopQ6K-DownQ51-Core-RWHT128` (`0.00394` KL, `-64.9%` vs `IQ4_NL`) combining Eris's weight rotation (`RWHT128`) into weight quantization, **`DFlash2-Mix`**, and **`MFlashKV v2`** (`29.1 MiB 4-leader...`, `128K–1M` cartridges) |
+| **Orual** (`@nonbinary.computer`) | <https://github.com/orual/inkspren> (`crates/inkspren-core/src/ikv/mod.rs`) | **AMD ROCm (`RX 9070 XT`)** + Apple Metal (Rust) | From-scratch ROCm/Metal runtime derived from `erisinky`; fast AMD ROCm decode, `.ikv` token prefix injection, behavior trees compiled to weights; also notes **`lucebox`** as fast AMD Inkling runtime |
+| **Dave** (`@dave.9000ish.uk`) | <https://github.com/dave-9000ish/inkling-lab> (`ikv` dir) & `jakemannix/erisinky#8` | **AMD ROCm (`RX 6750 XT` Linux)** + `llama.cpp` | Eris `.ikv` cartridge workflow adapted for `llama.cpp` + Linux AMD ROCm; managed buffer prefetch + lazy kernel/event tuning on ROCm 7.13 |
+| **Iska** (`@iskamag.com`, `3d` / `4h–7h` ago) | Bluesky research updates | Loop pruning & KV ablations | (1) **`loopcd dspark`**: reports skipping 6 layers (saving several hundred MB) with unchanged math (`"No new kernel needed"`); (2) **`10 SWA layers` KV removal** keeping `93/94` argmax (`4h` ago); (3) **4-bit KV improvement** reporting `KLD=0.0027`; (4) neuron edits reducing overthinking without a separate reasoning gate |
+| **Josh Landau** (`@jslandau.cc`) | <https://github.com/alesha-pro/maya-inkling-mini> | RTX 3090 (`Maya v1.1.84`) | Reports `131 tok/s` plain / `231 tok/s` with `DSpark`, `GSQ-RCO + runtime --ablate`, `344K` context, image & tool support |
+| **Ant Stanley** (`@iamstan.dev`, `4h` ago) | <https://github.com/antstanley/inky-lambda> (`docs/CHUNKED_RAM_HOTLOAD_EXPERIMENTS.md`) | Hand-fused Rust + CUDA (EC2/Lambda) | **`17M / 105 chunk` cartridge** RAM hot-loading experiments (`Neon`) |
+| **Mei** (`@mei.computer`, `2d` ago) | <https://github.com/tijs/mei> (`Mei 0.23.0`) | macOS (`32 GB M1 Max`, `49K` ctx) | **Query-selected SSD KV paging**: summarizes cold KV pages on write and fetches highest-scoring SSD pages per query (`1.58 -> 4.73 tok/s` at `49K` `Q4`) |
+| **Chris Patil** (`@donotgogently.bsky.social`, `3h` ago) | <https://github.com/chrispatil/inkling-2-mini-metal-kernel-tuning> | Apple M3 Max (`Strata v0.2.21`) | `v1.4` 8-bit trunk pack + 39 Metal kernel patches: `40.8 -> 73.8 tok/s` (`+81%`, 1 stream) and `+43% / +34% / +20%` batched decode at `2 / 4 / 8` |
+| **Tima Kunayev** (`@dj.kz`) | <https://github.com/djkz/erisinky> & <https://github.com/djkz/inkling-ikv> | Apple Silicon (Rust + Metal) | Calling Python inside the thinking loop + variable loop counts for higher hard-problem accuracy |
+| **Amy Tobey** (`@renice.bsky.social`) | <https://github.com/tobert/nagaya> | Multi-vendor (NVIDIA / **AMD** / Intel) | Exokernel GPU megakernel (`council v2` server) with built-in swarming, looping, and DGX Spark `inkling-2-mini` work |
+| **Oskar** (`@austegard.com`) | Reply citing `@eriskii.net` | Apple M5 Max | Eris's **multi-lane** speculative decode (~`200 tok/s` typical, `600+` / `910 tok/s` peak) |
+| **`llama.cpp v1.1.0`** (`@signalmatrixai.bsky.social`, `@machinamag.fr`) | Upstream `ggml-org/llama.cpp` | Cross-platform | Mainline Inkling-2 + DSpark/DFlash split plus `--target-bpw` auto per-tensor quantization sizing |
+
+### Actionable Candidates Evaluated for RX 7900 XTX (`gfx1100`)
+
+| Candidate Optimization | Status in `eris-inkling-on-amd` | Applicability / Next-Step Priority |
+|---|---|---|
+| Native RDNA3 WMMA + Inkling fusions (`Makdok`) | **Implemented & benchmarked (`Rung 2a–2d`, `5a–5b`)** | `111.18 tok/s` `B=1`, `4,435.64 tok/s` `pp2048` |
+| Rademacher `WHT-128` live KV + `GQA-3` + `WHT-KV4` / `kv_arena` | **Implemented & benchmarked (`Rung 3b`, `4a`, `4b`)** | `step0_mean_kl = 0.2246`, `799.2×` DRAM load, `1.429 ms` HIP page scan |
+| Streaming coda re-quant over native `NVFP4` GGUF | **Novel contribution shipped (`Rung 5a–5b`)** | `160k` zero-spill (`71.51 tok/s`), `131k` DSpark (`169.16 tok/s`) |
+| **Iska's `loopcd dspark` 6-layer skip / `10 SWA` KV drop** | **New candidate (untested locally)** | **High ROI / Easy test:** Drops ~hundreds of MiB VRAM & SWA KV bandwidth without custom kernels |
+| **Goku's `LoopQ6K-DownQ51-Core-RWHT128` + `MFlashKV v2` + `DFlash2-Mix`** | **New candidate (untested on HIP)** | **High ROI / Medium effort:** `RWHT128` weight rotation cuts weight quant KL `-64.9%`; `MFlashKV v2` extends `128K–1M` |
+| **Orual's `inkspren` ROCm runtime (`orual/inkspren`) & `dave-9000ish/inkling-lab/ikv`** | **New AMD ROCm reference engines** | **Medium ROI:** Worth head-to-head Linux/WSL2 ROCm comparison against `Makdok` HIP (`111 / 174 / 376 tok/s`) |
+| **`mei` query-selected SSD KV paging (`256k–1M+` spill)** | **Partially covered by `ikv_wht_cli` page scan (`1.43 ms`)** | **Medium ROI:** Pairing `ikv_wht_cli` top-page selection with live decode would unlock `>192k` without full WDDM VRAM residency |
+| `chrispatil` M3 Metal tuning / `djkz` Metal / `antstanley` EC2 CUDA | **Out of scope (Metal / CUDA only)** | Useful algorithmic ideas, non-AMD kernels |
 
 ---
 
