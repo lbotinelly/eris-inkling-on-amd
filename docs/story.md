@@ -35,6 +35,8 @@ Before changing kernels, I wanted four answers: did the model still behave sensi
 
 Windows made the last question important almost immediately. My desktop occupied roughly `3.8 to 5.1 GiB` of the card before inference started. When a large run exceeded the available dedicated memory, it kept going through shared system memory over PCIe. A model that had been comfortably conversational could sink to about `2 tok/s`. The process was alive; the conversation was going to take a while. The [incident log](lessons-learned.md) records the measurements and fixes.
 
+![Three-headed dragon meme: DRM and Metal look fierce, while WDDM has a goofy face with its tongue out.](images/drm-metal-wddm-dragons.webp)
+
 The [benchmark harness](../bench/run_baseline.py) gives each experiment a few familiar tests:
 
 1. **Compare the next-token behavior.** Ten short prompts run against a weight-matched FP16-KV reference. Token IDs matter here, including special tokens that display as empty strings. The main diagnostic compares the first prediction at the same prefix; once two generated sentences diverge, comparing their later probabilities answers a different question.
