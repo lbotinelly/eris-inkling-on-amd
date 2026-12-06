@@ -24,6 +24,33 @@ The character experiment worked well. With the prepared state in warm RAM, a rou
 
 Start with a small saved brief in the [first-experiment guide](getting-started.md#first-experiment). The launcher has an OpenAI-compatible endpoint for clients such as SillyTavern or Open WebUI. You'll need compatible engine builds and GGUFs; your agent can follow the [bootstrap guide](getting-started.md) and [pinned build recipes](../patches/README.md).
 
+<div class="inkling-adventure" id="choose-your-route" role="navigation" aria-labelledby="adventure-title">
+  <p class="inkling-adventure-kicker">A fork in the story</p>
+  <p class="inkling-adventure-title" id="adventure-title"><strong>Choose your route</strong></p>
+  <p class="inkling-adventure-scene">To your left: an eye-watering wall of benchmarks, kernel notes, and a suspicious graph toggle. To your right: a workbench covered in memory cartridges. What do you inspect first?</p>
+  <div class="inkling-adventure-choices">
+    <p class="inkling-choice-wrap">
+      <a class="inkling-choice" href="#engine-room-route">
+        <span class="inkling-choice-kicker">Route 01 · The engine room</span><br>
+        <strong class="inkling-choice-title">Investigate the machinery</strong><br>
+        <span class="inkling-choice-detail">Kernel tricks, quantization, and the WDDM dragon.</span><br>
+        <span class="inkling-choice-sections">Sections 3 to 6</span>
+      </a>
+    </p>
+    <p class="inkling-choice-wrap">
+      <a class="inkling-choice inkling-choice-workbench" href="#workbench-route">
+        <span class="inkling-choice-kicker">Route 02 · The workbench</span><br>
+        <strong class="inkling-choice-title">Play with the cartridges</strong><br>
+        <span class="inkling-choice-detail">A saved character, reusable memories, and Lego brains.</span><br>
+        <span class="inkling-choice-sections">Sections 7 and 8</span>
+      </a>
+    </p>
+  </div>
+  <p class="inkling-adventure-footnote">You can always come back and take the other route.</p>
+</div>
+
+<p class="inkling-route-arrival" id="engine-room-route"><em>You chose the engine room. Mind the memory cliff.</em> <a href="#choose-your-route">Back to the fork</a></p>
+
 ## 3. First, build a lie detector (Windows WDDM will lie to you)
 
 My desktop occupied roughly `3.8 to 5.1 GiB` of the card before inference started. When a large run exceeded the available dedicated memory, Windows kept it going through shared system memory over PCIe. The process stayed alive, producing about `2 tok/s`. "Still running" was a pretty low bar. The [incident log](lessons-learned.md) has the measurements and fixes.
@@ -106,6 +133,8 @@ With eight concurrent HTTP requests, a hybrid DSpark experiment reached `218.72`
 The draft-window and FAR-head sweeps retained all 14 tested needles. Their output hashes changed, though, and they still need the matched-fidelity and prose checks before becoming a new default. These were single-pass frontier runs.
 
 Goku's later [Hive work](https://github.com/godspede/inkling-llama-hive) also suggested rotating weights. An [offline `RWHT128` check](../bench/eval_rwht128_weights.py) reduced block-32 quantization error by `9.62%` on average across eight tested matrices. The presets don't use those rotated weights yet.
+
+<p class="inkling-route-arrival" id="workbench-route"><em>You chose the workbench. Kaelen has been expecting you.</em> <a href="#choose-your-route">Back to the fork</a></p>
 
 ## 7. Blow into the cartridge and hit play
 

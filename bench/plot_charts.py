@@ -242,8 +242,8 @@ def plot_context_depth_curve() -> Path:
             y_r5a.append(float(pr["avg_ts"]))
     x_r6, y_r6 = _series(r6, all_d)
 
-    ax.plot(x_r6, y_r6, "-D", lw=2.8, ms=7.0, color="#1D4ED8", label="Rung 6: Hybrid Re-quant + CPU embd (q8/q4 KV) — ZERO spill through 256k!")
-    ax.plot(x_r5a, y_r5a, "-o", lw=2.4, ms=7.0, color="#0284C7", label="Rung 5a: Hybrid Re-quant (q8/q4 KV, all-VRAM) — ZERO spill through 160k")
+    ax.plot(x_r6, y_r6, "-D", lw=2.8, ms=7.0, color="#1D4ED8", label="Rung 6: Hybrid Re-quant + CPU embeddings (q8/q4 KV) — measured to 256k")
+    ax.plot(x_r5a, y_r5a, "-o", lw=2.4, ms=7.0, color="#0284C7", label="Rung 5a: Hybrid Re-quant (q8/q4 KV) — measured to 160k")
     ax.plot(x_r2a, y_r2a, "-s", lw=2.0, ms=6.0, color="#38BDF8", label="Rung 2a: Makdok HIP (h6-lbf16, f16 KV, capped @ 20k)")
     ax.plot(x_r2b, y_r2b, "--^", lw=2.2, ms=6.5, color="#DC2626", label="Rung 2b: Makdok Un-Requantized (h6-lbf16, q8/q4 KV) — WDDM spill @ 128k!")
     ax.plot(x_r05, y_r05, "-d", lw=2.0, ms=5.8, color="#D97706", label="Rung 0.5a: Vanilla ROCm (Q4_K_M, unrotated q4_0 KV)")
@@ -273,7 +273,7 @@ def plot_context_depth_curve() -> Path:
         arrowprops=dict(arrowstyle="->", color="#0284C7", lw=1.3),
     )
     ax.annotate(
-        "Rung 6 @ 256k: 55.53 tok/s all-GPU\n(12/12 needles 8k-128k; 256k pending)",
+        "Rung 6 @ 262,144 depth: 55.53 tok/s\nCPU-mapped embeddings\nShared-memory growth over run: ~170 MiB",
         xy=(256.0, _bench_ts(r6, 0, 128, 262144)),
         xytext=(158.0, 39.0),
         fontsize=8.6,
@@ -309,7 +309,7 @@ def plot_context_depth_curve() -> Path:
     ax.set_ylim(-2, 128)
     ax.set_xlabel("KV Context Depth (1k = 1,024 tokens)")
     ax.set_ylabel("Decode Throughput tg128 (tok/s)")
-    ax.set_title("Context Depth Scaling & Windows WDDM Zero-Spill Envelope (RX 7900 XTX, 24 GB VRAM)", pad=12)
+    ax.set_title("Historical Context-Depth Capacity & Throughput (Windows 11, RX 7900 XTX, 24 GB VRAM)", pad=12)
     ax.grid(True)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -318,7 +318,8 @@ def plot_context_depth_curve() -> Path:
     fig.text(
         0.5,
         0.025,
-        "Measured on Windows 11 with active desktop (~3.8 GiB VRAM baseline). Depths >= 65,536 run in isolated subprocesses to eliminate WDDM reallocation fragmentation.",
+        "Measured on Windows 11 with active desktop (~3.8 GiB VRAM baseline). Depths >= 65,536 run in isolated subprocesses to eliminate WDDM reallocation fragmentation.\n"
+        "Separate later retrieval test (not plotted): 3/3 passkeys at ~240,000 actual input tokens.",
         ha="center",
         fontsize=8.5,
         color="#475569",

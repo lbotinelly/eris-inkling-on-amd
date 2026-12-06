@@ -1,0 +1,196 @@
+/* A small visual-novel fork in the article. Links work without this stylesheet. */
+.inkling-adventure {
+  margin: 2rem 0;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid #81718d;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 0 0, #39263e 0, transparent 65%),
+    radial-gradient(ellipse at 100% 100%, #1b3838 0, transparent 65%),
+    #181923;
+  box-shadow: inset 0 0 0 5px #ffffff05, 0 12px 32px #16132318;
+  color: #f5f0e7;
+  scroll-margin-top: 1.5rem;
+}
+
+.inkling-adventure .inkling-adventure-kicker {
+  margin: 0 0 0.5rem;
+  color: #dac49a;
+  font: 600 0.75rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.inkling-adventure .inkling-adventure-title {
+  margin: 0 0 0.75rem;
+  font: 700 clamp(1.6rem, 4vw, 2rem)/1.2 Georgia, "Times New Roman", serif;
+}
+
+.inkling-adventure .inkling-adventure-scene {
+  max-width: 65ch;
+  margin: 0 0 1.25rem;
+  color: #d8d1de;
+  line-height: 1.7;
+}
+
+.inkling-adventure .inkling-adventure-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.inkling-adventure .inkling-choice-wrap {
+  margin: 0;
+}
+
+.inkling-adventure a.inkling-choice {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1.1rem 1.15rem 1.1rem 1.75rem;
+  border: 1px solid #af8968;
+  border-radius: 8px;
+  background: #281f2b;
+  color: #f8eedf;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.inkling-adventure a.inkling-choice-workbench {
+  border-color: #6eaaa0;
+  background: #192e30;
+  color: #e8f6ef;
+}
+
+.inkling-adventure .inkling-choice::before {
+  position: absolute;
+  top: 1.13rem;
+  left: 0.65rem;
+  content: "\25B8";
+  color: #e5bd87;
+}
+
+.inkling-adventure .inkling-choice-workbench::before {
+  color: #9cddd0;
+}
+
+.inkling-adventure .inkling-choice-kicker {
+  color: #e5bd87;
+  font: 600 0.7rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inkling-adventure .inkling-choice-workbench .inkling-choice-kicker {
+  color: #9cddd0;
+}
+
+.inkling-adventure .inkling-choice-title {
+  display: inline-block;
+  margin: 0.35rem 0;
+  font-size: 1.05rem;
+}
+
+.inkling-adventure .inkling-choice-detail {
+  color: #d8d1de;
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.inkling-adventure .inkling-choice-sections {
+  display: inline-block;
+  margin-top: 0.65rem;
+  color: #c4bdca;
+  font-size: 0.75rem;
+}
+
+.inkling-adventure a.inkling-choice:hover {
+  border-color: #f2c98b;
+  background: #392c3d;
+}
+
+.inkling-adventure a.inkling-choice-workbench:hover {
+  border-color: #b0eee0;
+  background: #254246;
+}
+
+.inkling-adventure a.inkling-choice:focus-visible {
+  outline: 3px solid #fff3b0;
+  outline-offset: 4px;
+}
+
+.inkling-adventure .inkling-adventure-footnote {
+  margin: 1rem 0 0;
+  color: #c4bdca;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.inkling-route-arrival {
+  display: none;
+  scroll-margin-top: 1.5rem;
+}
+
+.inkling-route-arrival:target {
+  display: block;
+  margin: 1.75rem 0 1rem;
+  padding: 0.85rem 1rem;
+  border-left: 3px solid #986225;
+  border-radius: 0 6px 6px 0;
+  background: #fbf6eb;
+  color: #49341b;
+  line-height: 1.6;
+}
+
+#workbench-route:target {
+  border-left-color: #31756b;
+  background: #edf7f3;
+  color: #214f47;
+}
+
+.inkling-route-arrival a {
+  display: inline-block;
+  margin-left: 0.5rem;
+  color: #315b83;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (max-width: 600px) {
+  .inkling-adventure .inkling-adventure-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .inkling-route-arrival a {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inkling-adventure a.inkling-choice {
+    transition: none;
+  }
+}
+
+@media print {
+  .inkling-adventure {
+    border-color: #888;
+    background: #fff;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .inkling-adventure a.inkling-choice {
+    border-color: #888;
+    background: #fff;
+  }
+
+  .inkling-adventure p,
+  .inkling-adventure a.inkling-choice,
+  .inkling-adventure span,
+  .inkling-adventure .inkling-choice::before {
+    color: #222;
+  }
+}
