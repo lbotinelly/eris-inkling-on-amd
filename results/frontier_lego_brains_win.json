@@ -1,0 +1,408 @@
+{
+  "meta": {
+    "kind": "frontier_lego_brains",
+    "model_name": "Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "driver": "32.0.32029.2010",
+    "timestamp_utc": "2026-12-06T21:54:08.137982+00:00"
+  },
+  "provenance": {
+    "repo_git_head": "90e7c9c517587b81888c0dbd2df07bdc97990de0",
+    "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+    "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\kv_arena_cli.exe",
+    "executable_sha256": "bcb1982ff4bcd21033449e6f9687ebac5486b48c3c3e4ff8fe2872c38da2d4e0",
+    "executable_version": "kv_arena: unknown argument --version\nkv_arena_cli --model M.gguf --in script.jsonl [--out results.jsonl]\n\n  --model PATH        GGUF model path (required)\n  --in PATH           JSONL script (required)\n  --out PATH          JSONL per-op results (default: embed in the stdout summary)\n  --n-ctx N           unified context size (default 524288)\n  --n-batch N         logical batch (default 128)\n  --n-ubatch N        physical batch (default 128)\n  --n-seq-max N       n_seq_max, last seq reserved as scratch (default 8)\n  --threads N         CPU threads (default 8)\n  --ctk T --ctv T     KV type: q4_0 | q8_0 | f16 (default q4_0)\n  --swa-full          full-size SWA cache (default: false = iSWA ring)\n  --no-flash-attn     disable flash attention\n  --cold-moe-layers N prelude+coda MoE layers on CPU (-1 => 10 at >=256k, 0 => VRAM)\n  --ram-cache-mib N   Tier-1 pageable-DRAM .ikv cache (default 6144, max 10240, 0 off)\n  --dma-staging-mib N one pinned DMA ring, split into two halves (default 512, max 512, 0 off)\n  --nvme-cache-dir P  Tier-2 directory for evicted ram:// .ikv blobs\n\nOps include create/append/slice/resize/clone/drop plus arena_stats and defrag.\nA create/append may carry a 32-cell-aligned \"budget\" for the counting allocator.\n  -h, --help          this text",
+    "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+    "draft_path": null,
+    "draft_sha256": null,
+    "command": [
+      "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\kv_arena_cli.exe",
+      "--model",
+      "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf"
+    ],
+    "relevant_env": {
+      "GGML_CUDA_DISABLE_GRAPHS": "1",
+      "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+      "INKLING_FATTN_VEC_GQA3": "1",
+      "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+      "INKLING_KV_TYPE_SWA": "f16",
+      "INKLING_LIVE_WHT_KV": "global",
+      "INKLING_LIVE_WHT_RADEMACHER": "1"
+    }
+  },
+  "part1a_lego_brains": {
+    "cartridges": [
+      {
+        "bos_strip_tokens": 8,
+        "bytes": 305122160,
+        "elapsed_ms": 101.2297999986913,
+        "format": "GKV1",
+        "global_nope_only": true,
+        "n_cells": 14467,
+        "ok": true,
+        "op": "save_global_kv",
+        "path": "ram://cart_a",
+        "tier": "ram"
+      },
+      {
+        "bos_strip_tokens": 0,
+        "bytes": 305180076,
+        "elapsed_ms": 105.81910001928918,
+        "format": "GKV1",
+        "global_nope_only": true,
+        "n_cells": 14467,
+        "ok": true,
+        "op": "save_global_kv",
+        "path": "E:/repo/github/sylin-org/eris-inkling-on-amd/work/ikv-pool/frontier1/cart_a.gkv",
+        "tier": "nvme"
+      },
+      {
+        "bos_strip_tokens": 8,
+        "bytes": 291464720,
+        "elapsed_ms": 93.82979999645613,
+        "format": "GKV1",
+        "global_nope_only": true,
+        "n_cells": 12987,
+        "ok": true,
+        "op": "save_global_kv",
+        "path": "ram://cart_b",
+        "tier": "ram"
+      },
+      {
+        "bos_strip_tokens": 0,
+        "bytes": 291516716,
+        "elapsed_ms": 100.57540002162568,
+        "format": "GKV1",
+        "global_nope_only": true,
+        "n_cells": 12987,
+        "ok": true,
+        "op": "save_global_kv",
+        "path": "E:/repo/github/sylin-org/eris-inkling-on-amd/work/ikv-pool/frontier1/cart_b.gkv",
+        "tier": "nvme"
+      }
+    ],
+    "ram_stacked_ab": {
+      "arm": "ram_stacked_ab",
+      "inject_total_ms": 96.39,
+      "inject_dma_ms": 61.14,
+      "inject_speedup_vs_cold_prefill": 202.0,
+      "n_docs_injected": 2,
+      "n_live_after": 27491,
+      "question_append_ms": null,
+      "query_latency_ms": 1137.77560001472,
+      "query_ttft_ms": 0.31330002821050584,
+      "response_text": "- The hydrographers meet at The Copper Astrolabe.\n- Station Aurelia's maritime weather beacon ID is AMBER-742.\n- The drydock berth beside the gantry crane is Pier Nine-West.\n- The standard bronze turbine serial number is COBALT-918.",
+      "recall": {
+        "facts": {
+          "Copper Astrolabe": true,
+          "AMBER-742": true,
+          "Pier Nine-West": true,
+          "COBALT-918": true
+        },
+        "hits": 4,
+        "total": 4,
+        "all_recalled": true
+      },
+      "inject_ops": [
+        {
+          "base_cells": 14504,
+          "bytes": 305122160,
+          "dma_ms": 31.33290002006106,
+          "dst_seq": 0,
+          "n_doc": 14467,
+          "n_live_after": 14504,
+          "n_live_before": 37,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 14503,
+          "pos_min": 0,
+          "split_pos": 0,
+          "tier": "dram",
+          "total_ms": 46.367299975827336,
+          "zero_document_prefill": true
+        },
+        {
+          "base_cells": 27491,
+          "bytes": 291464720,
+          "dma_ms": 29.808699997374788,
+          "dst_seq": 0,
+          "n_doc": 12987,
+          "n_live_after": 27491,
+          "n_live_before": 14504,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 27490,
+          "pos_min": 0,
+          "split_pos": 13480,
+          "tier": "dram",
+          "total_ms": 50.02590001095086,
+          "zero_document_prefill": true
+        }
+      ]
+    },
+    "nvme_stacked_ab": {
+      "arm": "nvme_stacked_ab",
+      "inject_total_ms": 356.13,
+      "inject_dma_ms": 314.86,
+      "inject_speedup_vs_cold_prefill": 54.7,
+      "n_docs_injected": 2,
+      "n_live_after": 27491,
+      "question_append_ms": null,
+      "query_latency_ms": 1203.8541000219993,
+      "query_ttft_ms": 0.3414000093471259,
+      "response_text": "1. The hydrographers meet at The Copper Astrolabe.\n2. Station Aurelia's maritime weather beacon ID is AMBER-742.\n3. The drydock berth beside the gantry crane is Pier Nine-West.\n4. The standard bronze turbine serial number is COBALT-918.",
+      "recall": {
+        "facts": {
+          "Copper Astrolabe": true,
+          "AMBER-742": true,
+          "Pier Nine-West": true,
+          "COBALT-918": true
+        },
+        "hits": 4,
+        "total": 4,
+        "all_recalled": true
+      },
+      "inject_ops": [
+        {
+          "base_cells": 14504,
+          "bytes": 305180076,
+          "dma_ms": 160.73099998175167,
+          "dst_seq": 0,
+          "n_doc": 14467,
+          "n_live_after": 14504,
+          "n_live_before": 37,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 14503,
+          "pos_min": 0,
+          "split_pos": 0,
+          "tier": "nvme",
+          "total_ms": 179.76860000635497,
+          "zero_document_prefill": true
+        },
+        {
+          "base_cells": 27491,
+          "bytes": 291516716,
+          "dma_ms": 154.12459999788553,
+          "dst_seq": 0,
+          "n_doc": 12987,
+          "n_live_after": 27491,
+          "n_live_before": 14504,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 27490,
+          "pos_min": 0,
+          "split_pos": 13480,
+          "tier": "nvme",
+          "total_ms": 176.36190002667718,
+          "zero_document_prefill": true
+        }
+      ]
+    },
+    "ram_reversed_ba": {
+      "arm": "ram_reversed_ba",
+      "inject_total_ms": 98.65,
+      "inject_dma_ms": 61.53,
+      "inject_speedup_vs_cold_prefill": 197.4,
+      "n_docs_injected": 2,
+      "n_live_after": 27491,
+      "question_append_ms": null,
+      "query_latency_ms": 1138.8057000003755,
+      "query_ttft_ms": 0.3096000000368804,
+      "response_text": "- The hydrographers meet at The Copper Astrolabe.\n- Station Aurelia's maritime weather beacon ID is AMBER-742.\n- The drydock berth beside the gantry crane is Pier Nine-West.\n- The standard bronze turbine serial number is COBALT-918.",
+      "recall": {
+        "facts": {
+          "Copper Astrolabe": true,
+          "AMBER-742": true,
+          "Pier Nine-West": true,
+          "COBALT-918": true
+        },
+        "hits": 4,
+        "total": 4,
+        "all_recalled": true
+      },
+      "inject_ops": [
+        {
+          "base_cells": 13024,
+          "bytes": 291464720,
+          "dma_ms": 30.596900003729388,
+          "dst_seq": 0,
+          "n_doc": 12987,
+          "n_live_after": 13024,
+          "n_live_before": 37,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 13023,
+          "pos_min": 0,
+          "split_pos": 0,
+          "tier": "dram",
+          "total_ms": 46.74329998670146,
+          "zero_document_prefill": true
+        },
+        {
+          "base_cells": 27491,
+          "bytes": 305122160,
+          "dma_ms": 30.93300000182353,
+          "dst_seq": 0,
+          "n_doc": 14467,
+          "n_live_after": 27491,
+          "n_live_before": 13024,
+          "ok": true,
+          "op": "inject_global_kv",
+          "pos_max": 27490,
+          "pos_min": 0,
+          "split_pos": 12000,
+          "tier": "dram",
+          "total_ms": 51.90780002158135,
+          "zero_document_prefill": true
+        }
+      ]
+    },
+    "cold_joint_control": {
+      "arm": "cold_joint_control",
+      "n_tokens": 27597,
+      "cold_prefill_ms": 19475.02,
+      "query_latency_ms": 1163.759899995057,
+      "response_text": "- The hydrographers meet at The Copper Astrolabe.\n- Station Aurelia's maritime weather beacon ID is AMBER-742.\n- The drydock berth beside the gantry crane is Pier Nine-West.\n- The standard bronze turbine serial number is COBALT-918.",
+      "recall": {
+        "facts": {
+          "Copper Astrolabe": true,
+          "AMBER-742": true,
+          "Pier Nine-West": true,
+          "COBALT-918": true
+        },
+        "hits": 4,
+        "total": 4,
+        "all_recalled": true
+      }
+    },
+    "ram_stats": {
+      "cap_bytes": 4294967296,
+      "dma_staging_bytes": 268435456,
+      "dma_staging_pinned": true,
+      "entries": 2,
+      "evictions": 0,
+      "hits": 4,
+      "misses": 0,
+      "nvme_cache_dir": "",
+      "nvme_hits": 0,
+      "nvme_misses": 0,
+      "nvme_spills": 0,
+      "ok": true,
+      "op": "ram_stats",
+      "pageable_entries": true,
+      "pinned_supported": true,
+      "used_bytes": 596586880
+    }
+  },
+  "part1b_nvme_tier2_direct_query": {
+    "n_tokens": 37966,
+    "prefill_ms": 27130.315799993696,
+    "swap_save": {
+      "bytes": 521970932,
+      "logits_cached": true,
+      "n_tokens": 37966,
+      "ok": true,
+      "op": "swap_save",
+      "path": "ram://evict_test",
+      "pinned": false,
+      "pos_max": 37965,
+      "pos_min": 37965,
+      "ram_used_bytes": 0,
+      "swap_save_ms": 163.65479998057708,
+      "tier": "ram",
+      "tokens": 37966
+    },
+    "swap_load": {
+      "cache_hit": false,
+      "logits_cached": true,
+      "logits_restored": true,
+      "n_tokens": 37966,
+      "nvme_hits": 1,
+      "ok": true,
+      "op": "swap_load",
+      "path": "ram://evict_test",
+      "pos_max": 37965,
+      "pos_min": 37965,
+      "ram_used_bytes": 0,
+      "swap_load_ms": 303.22140001226217,
+      "tier": "nvme",
+      "tokens": 37966
+    },
+    "nvme_direct_query_exact_continuation": true,
+    "nvme_logits_from_cache": null,
+    "ref_text": " ZIRCON-884\nQuestion: What is the primary calibration codeword for",
+    "nvme_text": " ZIRCON-884\nQuestion: What is the primary calibration codeword for",
+    "ref_tokens": [
+      150037,
+      145951,
+      145977,
+      12,
+      106907,
+      198,
+      54756,
+      25,
+      150721,
+      149884,
+      149876,
+      152354,
+      167231,
+      150406,
+      1375,
+      149887
+    ],
+    "nvme_tokens": [
+      150037,
+      145951,
+      145977,
+      12,
+      106907,
+      198,
+      54756,
+      25,
+      150721,
+      149884,
+      149876,
+      152354,
+      167231,
+      150406,
+      1375,
+      149887
+    ],
+    "needle_recalled": true,
+    "ram_stats": {
+      "cap_bytes": 268435456,
+      "dma_staging_bytes": 268435456,
+      "dma_staging_pinned": true,
+      "entries": 0,
+      "evictions": 1,
+      "hits": 0,
+      "misses": 1,
+      "nvme_cache_dir": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\ikv-pool\\frontier1\\nvme-tier2",
+      "nvme_hits": 1,
+      "nvme_misses": 0,
+      "nvme_spills": 1,
+      "ok": true,
+      "op": "ram_stats",
+      "pageable_entries": true,
+      "pinned_supported": true,
+      "used_bytes": 0
+    }
+  },
+  "tier3_resources": {
+    "telemetry_available": true,
+    "monitor_error": null,
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 4213.5,
+    "peak_dedicated_vram_mib": 21025.34,
+    "delta_vram_mib": 16811.84,
+    "min_free_vram_mib": 3534.66,
+    "baseline_shared_gpu_mem_mib": 502.77,
+    "peak_shared_gpu_mem_mib": 1397.17,
+    "delta_shared_gpu_mem_mib": 894.4,
+    "peak_host_rss_mib": 1864.13,
+    "samples": 82
+  }
+}

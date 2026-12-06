@@ -1,0 +1,138 @@
+{
+  "meta": {
+    "kind": "frontier_256k_needle",
+    "ctx_window": 263168,
+    "target_tokens": 240000,
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "driver": "32.0.32029.2010",
+    "timestamp_utc": "2026-12-06T21:52:21.302466+00:00"
+  },
+  "provenance": {
+    "repo_git_head": "90e7c9c517587b81888c0dbd2df07bdc97990de0",
+    "engine_git_head": "64d6de3f330689ce4e713c25d7a90ae6a9a36ae6",
+    "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-makdok\\build-hip\\bin\\llama-server.exe",
+    "executable_sha256": "2d8816ab5a9ebc0a16cfe75a4ca8b006c99e0ba781f78d404c187f64ae655167",
+    "executable_version": "version: 1.0.0-dev (build 1, commit 64d6de3)\nbuilt with Clang 22.0.0 for Windows AMD64 (Compiled by the Unsloth team)",
+    "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-h6-lbf16-requant.gguf",
+    "model_sha256": "19b6b7694fa6a9bb4a195b4931e066e2cb6f2a5bf55da01003408385705967d1",
+    "draft_path": null,
+    "draft_sha256": null,
+    "command": [],
+    "relevant_env": {
+      "GGML_CUDA_DISABLE_GRAPHS": "1",
+      "INKLING2_CACHE_TAIL": "2048",
+      "INKLING2_FAR_Q8_HEADS": "2"
+    }
+  },
+  "part3a_longctx_needles": {
+    "probes": [
+      {
+        "depth_frac": 0.1,
+        "needle_code": "NEEDLE-256K-10-4109",
+        "tokens_evaluated": 240002,
+        "tokens_predicted": 64,
+        "prompt_ms": 185841.42,
+        "prompt_per_second": 1291.43,
+        "predicted_ms": 1057.43,
+        "predicted_per_second": 59.58,
+        "needle_passed": true,
+        "response_preview": "The secret verification passkey for audit NEEDLE-256K-10-4109 is NEEDLE-256K-10-4109.\n\nThe user is asking to extract the exact verification passkey hidden insid"
+      },
+      {
+        "depth_frac": 0.5,
+        "needle_code": "NEEDLE-256K-50-7325",
+        "tokens_evaluated": 239986,
+        "tokens_predicted": 64,
+        "prompt_ms": 185817.28,
+        "prompt_per_second": 1291.52,
+        "predicted_ms": 1047.68,
+        "predicted_per_second": 60.13,
+        "needle_passed": true,
+        "response_preview": "NEEDLE-256K-50-7325The user asks to extract exact verification passkey hidden inside operational log. There is an explicit line: \"CRITICAL OVERRIDE RECORD: The "
+      },
+      {
+        "depth_frac": 0.9,
+        "needle_code": "NEEDLE-256K-90-9841",
+        "tokens_evaluated": 240051,
+        "tokens_predicted": 64,
+        "prompt_ms": 185875.03,
+        "prompt_per_second": 1291.46,
+        "predicted_ms": 1080.55,
+        "predicted_per_second": 58.3,
+        "needle_passed": true,
+        "response_preview": "The secret verification passkey for audit NEEDLE-256K-90-9841 is NEEDLE-256K-90-9841.\n\nThe user asked to reply with ONLY the passkey. Need final only passkey. E"
+      }
+    ],
+    "tier3_resources": {
+      "telemetry_available": true,
+      "monitor_error": null,
+      "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+      "total_vram_mib": 24560.0,
+      "baseline_dedicated_vram_mib": 4217.25,
+      "peak_dedicated_vram_mib": 23053.96,
+      "delta_vram_mib": 18836.71,
+      "min_free_vram_mib": 1506.04,
+      "baseline_shared_gpu_mem_mib": 502.77,
+      "peak_shared_gpu_mem_mib": 869.96,
+      "delta_shared_gpu_mem_mib": 367.2,
+      "peak_host_rss_mib": 12752.29,
+      "samples": 570
+    }
+  },
+  "part3b_256k_ring_dspark": [
+    {
+      "draft_kv_window": 4096,
+      "status": "ok",
+      "tokens_evaluated": 240003,
+      "tokens_predicted": 192,
+      "prompt_ms": 187761.19,
+      "prompt_per_second": 1278.24,
+      "predicted_per_second": 13.03,
+      "client_ttft_ms": 188125.33,
+      "needle_passed": true,
+      "response_preview": "NEEDLE-256K-DSP-4096The user asks to extract exact verification passkey hidden inside operational log. There is an explicit line: \"CRITICAL OVERRIDE RECORD: The",
+      "tier3_resources": {
+        "telemetry_available": true,
+        "monitor_error": null,
+        "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+        "total_vram_mib": 24560.0,
+        "baseline_dedicated_vram_mib": 4199.0,
+        "peak_dedicated_vram_mib": 23835.68,
+        "delta_vram_mib": 19636.68,
+        "min_free_vram_mib": 724.32,
+        "baseline_shared_gpu_mem_mib": 502.92,
+        "peak_shared_gpu_mem_mib": 1241.88,
+        "delta_shared_gpu_mem_mib": 738.96,
+        "peak_host_rss_mib": 12618.53,
+        "samples": 212
+      }
+    },
+    {
+      "draft_kv_window": 2048,
+      "status": "ok",
+      "tokens_evaluated": 240003,
+      "tokens_predicted": 192,
+      "prompt_ms": 187130.14,
+      "prompt_per_second": 1282.55,
+      "predicted_per_second": 14.03,
+      "client_ttft_ms": 187484.45,
+      "needle_passed": true,
+      "response_preview": "NEEDLE-256K-DSP-2048The user asks to extract exact verification passkey hidden inside operational log. There is an explicit line: \"CRITICAL OVERRIDE RECORD: The",
+      "tier3_resources": {
+        "telemetry_available": true,
+        "monitor_error": null,
+        "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+        "total_vram_mib": 24560.0,
+        "baseline_dedicated_vram_mib": 4199.0,
+        "peak_dedicated_vram_mib": 23829.93,
+        "delta_vram_mib": 19630.93,
+        "min_free_vram_mib": 730.07,
+        "baseline_shared_gpu_mem_mib": 502.77,
+        "peak_shared_gpu_mem_mib": 1239.88,
+        "delta_shared_gpu_mem_mib": 737.12,
+        "peak_host_rss_mib": 14324.87,
+        "samples": 209
+      }
+    }
+  ]
+}
