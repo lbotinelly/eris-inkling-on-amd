@@ -12,6 +12,12 @@ The repository has a useful Windows ROCm integration study, concrete constrained
 
 Several implementation defects are confirmed. Other items are limits on the conclusions the current experiments support. The latter should be addressed through narrower wording, a controlled follow-up measurement, or both. A defective metric does not by itself establish that generated answers are worse; it establishes that the quoted metric needs correction.
 
+### Preserve the agent-assisted entry point
+
+The repository already supports a tinkerer working with a coding agent: [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md) direct the agent through the [bootstrap guide](../docs/getting-started.md), host inspection, hardware-dependent choices, and the [incident log](../docs/lessons-learned.md). This is a substantial accessibility feature. The accumulated troubleshooting knowledge gives the next agent a practical starting point and lets the person focus on choosing an experiment. The initial review underweighted this part of the experience. A fresh-machine agent bootstrap was not independently run during this review.
+
+Preserve that workflow and the character/cartridge demonstrations when applying these findings. Aim for one supported route to a first visible success, followed by optional deeper experiments. Reproducibility repairs should give the instructed agent the exact sources, configuration, and reliable checks it needs to help the tinkerer succeed. The repository also already specifies a procedural validation gate in AGENTS.md rule 5 and bootstrap Phase 4; [BEN-02](02-benchmark-validity.md#ben-02) concerns enforcement and result reporting in the runner.
+
 ## Reading order
 
 | Document | Contents |
