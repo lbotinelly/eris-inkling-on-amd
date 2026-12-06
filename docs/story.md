@@ -12,7 +12,7 @@ Two consequences fall right out of that design. First, only 8 of 48 attention pa
 
 ## 2. Building the 4-tier verification gate first
 
-Before playing with kernels, a 4-tier verification gate ([`bench/run_baseline.py`](../bench/run_baseline.py)) was built, and the very first reality check about Windows desktop benchmarking hit me in the face. Desktop Windows holds `~3.8 to 5.1 GiB` of your 24 GB VRAM for the compositor and browser tabs, leaving `~19 to 20.5 GiB` usable. Worse, when Windows WDDM runs out of dedicated GDDR6, it does not crash. It pages allocations over PCIe into Shared System Memory and keeps printing tokens at `2 tok/s` instead of `80 tok/s`.
+Before playing with kernels, a 4-tier verification gate ([`bench/run_baseline.py`](../bench/run_baseline.py)) was built, and the very first reality check about Windows desktop benchmarking hit me in the face. My daily-use Desktop Windows holds `~3.8 to 5.1 GiB` of the 24 GB VRAM for the compositor and browser tabs, leaving `~19 to 20.5 GiB` usable. Worse, when Windows WDDM runs out of dedicated GDDR6, it does not crash. It pages allocations over PCIe into Shared System Memory and keeps printing tokens at `2 tok/s` instead of `80 tok/s`.
 
 Every optimization had to clear all four tiers together before I would count it:
 
