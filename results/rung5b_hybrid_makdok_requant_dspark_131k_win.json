@@ -1,0 +1,266 @@
+{
+  "meta": {
+    "run_id": "rung5b_hybrid_makdok_requant_dspark_131k_win",
+    "backend": "rocm",
+    "model_name": "Inkling-2-Mini-h6-lbf16-requant.gguf",
+    "model_size_bytes": 15310361568,
+    "model_sha256_head": "73fe07e929c23d7d",
+    "ctx_size": 135168,
+    "kv_type": "q8_0/q4_0",
+    "flash_attn": "on",
+    "spec_type": "draft-dspark",
+    "spec_draft_model": "dspark-Inkling-2-Mini-Q8_0_Old.gguf",
+    "spec_draft_n_max": 5,
+    "timestamp_utc": "2026-12-06T09:27:00.285269+00:00"
+  },
+  "hardware": {
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "os_build": "26300",
+    "driver": "32.0.32029.2010",
+    "os": "Microsoft Windows 11 Pro",
+    "ram_gib": 63.82,
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "python": "3.14.7",
+    "llama_version": "built with Clang 22.0.0 for Windows AMD64 (Compiled by the Unsloth team)",
+    "devices_output": "Available devices:\n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24410 MiB free)\n\nggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "prompt_count": 10,
+      "steps_per_prompt": 32,
+      "has_logprobs": true,
+      "vs_reference": {
+        "reference_file": "ref_makdok_fp16kv.json",
+        "greedy_matches": 166,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.51875,
+        "kl_steps": 320,
+        "mean_kl": 11.850391755709428,
+        "max_kl": 27.631021114777973,
+        "step0_mean_kl": 0.28401687349897103,
+        "step0_max_kl": 0.9798799884224973,
+        "first_diverge_step_mean": 15.3
+      },
+      "samples": [
+        {
+          "id": "haiku_sea",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a haiku about the sea. Need produce final only. Need ensure haiku form: 5-7-5 "
+        },
+        {
+          "id": "python_quicksort",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a concise Python function `dedupe_preserve_order(items)` without external libraries. Need provide code. Need"
+        },
+        {
+          "id": "math_modular",
+          "tokens_predicted": 32,
+          "content_preview": "We need answer math. Need compute step by step. Let's compute carefully.\n\nExpression: (17 * 23 + 41) mod 13"
+        },
+        {
+          "id": "json_extract",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants strict JSON extraction from a sentence. Need identify name, gpu, vram_gb. Sentence: \"Leo runs Inkling"
+        },
+        {
+          "id": "sql_window",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a SQL query using ROW_NUMBER() to pick the latest event per user_id from table events(user_id,"
+        },
+        {
+          "id": "systems_rocm",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"In two short sentences, explain why Wave32 matters for small-GEMV GPU kernels on RDNA3.\" Need"
+        },
+        {
+          "id": "rust_enum",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants a tiny Rust enum `KvTier` with variants `Gpu`, `Dram`, `Nvme` and a `label(&"
+        },
+        {
+          "id": "logic_puzzle",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks a simple logic question. Need answer one sentence. Let's reason: Alice taller than Bob => Alice > Bob. Carol shorter than Bob"
+        },
+        {
+          "id": "regex_semver",
+          "tokens_predicted": 32,
+          "content_preview": "The regex: `^(0|[1-9][0-9]*)\\.(0|[1-9][0"
+        },
+        {
+          "id": "kv_summary",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"Summarize in three bullet points why Zero-RoPE global attention allows cached KV blocks to be relocated across positions."
+        }
+      ]
+    },
+    "t1b_needle": {
+      "8k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-8K-1742",
+            "tokens_evaluated": 7351,
+            "passed": true,
+            "response_preview": "NEEDLE-8K-1742The user asks to extract exact verification passkey hidden in operational log. The log contains an explici",
+            "prompt_ms": 2194.291,
+            "prompt_per_second": 3350.0570343678205,
+            "predicted_per_second": 121.16574806492575,
+            "wall_s": 3.278
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-8K-2742",
+            "tokens_evaluated": 7335,
+            "passed": true,
+            "response_preview": "The passkey is NEEDLE-8K-2742.\n\n</think>\n\nNEEDLE-8K-2742The user asks to extract exact verification passkey hidden in op",
+            "prompt_ms": 2175.764,
+            "prompt_per_second": 3371.2296002691464,
+            "predicted_per_second": 124.45501931012721,
+            "wall_s": 3.306
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-8K-3742",
+            "tokens_evaluated": 7338,
+            "passed": true,
+            "response_preview": "NEEDLE-8K-3742The user asks to extract exact verification passkey hidden in operational log. The log contains an explici",
+            "prompt_ms": 2208.523,
+            "prompt_per_second": 3322.582558569686,
+            "predicted_per_second": 124.76373481713763,
+            "wall_s": 3.348
+          }
+        ]
+      },
+      "32k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-32K-1742",
+            "tokens_evaluated": 29219,
+            "passed": true,
+            "response_preview": "NEEDLE-32K-1742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 9090.968,
+            "prompt_per_second": 3214.0691728317597,
+            "predicted_per_second": 109.24515041852936,
+            "wall_s": 10.415
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-32K-2742",
+            "tokens_evaluated": 29238,
+            "passed": true,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. There is an explicit line: \"CRITICAL ",
+            "prompt_ms": 9336.542,
+            "prompt_per_second": 3131.5662693961,
+            "predicted_per_second": 109.0579965273186,
+            "wall_s": 10.794
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-32K-3742",
+            "tokens_evaluated": 29200,
+            "passed": true,
+            "response_preview": "NEEDLE-32K-3742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 9356.434,
+            "prompt_per_second": 3120.8471090588573,
+            "predicted_per_second": 119.74049312340719,
+            "wall_s": 10.728
+          }
+        ]
+      },
+      "64k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-64K-1742",
+            "tokens_evaluated": 58741,
+            "passed": true,
+            "response_preview": "The secret verification passkey for audit NEEDLE-64K-1742 is NEEDLE-64K-1742.\n\nReply with ONLY the passkey.\n\nUser wants ",
+            "prompt_ms": 21370.426,
+            "prompt_per_second": 2748.7051498177902,
+            "predicted_per_second": 70.84689372631232,
+            "wall_s": 23.464
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-64K-2742",
+            "tokens_evaluated": 58786,
+            "passed": true,
+            "response_preview": "NEEDLE-64K-2742The user asks to extract exact verification passkey hidden inside operational log. There is an explicit l",
+            "prompt_ms": 21478.743,
+            "prompt_per_second": 2736.938562931732,
+            "predicted_per_second": 84.29089784407778,
+            "wall_s": 23.542
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-64K-3742",
+            "tokens_evaluated": 58721,
+            "passed": true,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. There is an explicit line: \"CRITICAL ",
+            "prompt_ms": 21323.099,
+            "prompt_per_second": 2753.8680001438815,
+            "predicted_per_second": 87.94155141360851,
+            "wall_s": 23.35
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": 1024,
+      "predicted_per_second": 67.27478778355616,
+      "word_count": 742,
+      "total_8grams": 735,
+      "exact_dup8": 0,
+      "near_dup8": 0,
+      "text_preview": "The user asks for a detailed original 1,200-word essay on 19th-century coastal lighthouse keepers maintaining Fresnel lenses, logging fog patterns, calibrating clockwork rotation weights, and communicating with merchant vessels across storm"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [],
+    "t2b_batched_bench": [],
+    "t2c_cold_prefill_ttft": {
+      "8k": {
+        "mean_prompt_ms": 2192.86,
+        "mean_prompt_tok_s": 3347.96
+      },
+      "32k": {
+        "mean_prompt_ms": 9261.31,
+        "mean_prompt_tok_s": 3155.49
+      },
+      "64k": {
+        "mean_prompt_ms": 21390.76,
+        "mean_prompt_tok_s": 2746.5
+      }
+    },
+    "t2_server_decode": {
+      "tokens_evaluated": 61,
+      "tokens_predicted": 256,
+      "prompt_per_second": 398.80489287839066,
+      "predicted_per_second": 169.16084941301185,
+      "prompt_ms": 152.957,
+      "predicted_ms": 1507.441
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 3879.33,
+    "peak_dedicated_vram_mib": 22306.65,
+    "delta_vram_mib": 18427.32,
+    "min_free_vram_mib": 2253.35,
+    "baseline_shared_gpu_mem_mib": 511.25,
+    "peak_shared_gpu_mem_mib": 822.55,
+    "delta_shared_gpu_mem_mib": 311.3,
+    "peak_host_rss_mib": 14391.36,
+    "samples": 144
+  }
+}

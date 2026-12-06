@@ -1,0 +1,92 @@
+{
+  "meta": {
+    "kind": "rdna3_tunables_ablation",
+    "gpu": "AMD Radeon RX 7900 XTX (gfx1100)",
+    "os": "Windows 11 WDDM",
+    "elapsed_s": 294.61
+  },
+  "hip_graph_makdok": {
+    "graph_on": {
+      "bench": {
+        "tg128_d0": 105.05,
+        "tg128_d4096": 100.17,
+        "tg128_d16384": 98.26,
+        "pp512": 4170.97
+      },
+      "batched": {
+        "B1": 103.16,
+        "B4": 266.32,
+        "B8": 365.04
+      }
+    },
+    "graph_off": {
+      "bench": {
+        "tg128_d0": 107.91,
+        "tg128_d4096": 101.42,
+        "tg128_d16384": 98.44,
+        "pp512": 4048.31
+      },
+      "batched": {
+        "B1": 102.13,
+        "B4": 265.93,
+        "B8": 363.96
+      }
+    }
+  },
+  "hip_graph_hive": {
+    "graph_on": {
+      "bench": {
+        "tg128_d0": 65.65,
+        "tg128_d4096": 63.2,
+        "tg128_d16384": 62.2,
+        "pp512": 2379.41
+      }
+    },
+    "graph_off": {
+      "bench": {
+        "tg128_d0": 65.33,
+        "tg128_d4096": 62.6,
+        "tg128_d16384": 61.65,
+        "pp512": 2381.61
+      }
+    }
+  },
+  "inkling2_last_rows": {
+    "last_rows_0": {
+      "pp512": 4220.25,
+      "pp2048": 4431.11,
+      "pp4096": 4391.59
+    },
+    "last_rows_16": {
+      "pp512": 4242.24,
+      "pp2048": 4435.64,
+      "pp4096": 4411.14
+    }
+  },
+  "deltas": {
+    "makdok_graph_off_vs_on_pct": {
+      "tg128_d0": 2.72,
+      "tg128_d4096": 1.25,
+      "tg128_d16384": 0.18,
+      "pp512": -2.94
+    },
+    "makdok_batched_graph_off_vs_on_pct": {
+      "B1": -1.0,
+      "B4": -0.15,
+      "B8": -0.3
+    },
+    "hive_graph_off_vs_on_pct": {
+      "tg128_d0": -0.49,
+      "tg128_d4096": -0.95,
+      "tg128_d16384": -0.88,
+      "pp512": 0.09
+    },
+    "makdok_last_rows_16_vs_0_pct": {
+      "pp512": 0.52,
+      "pp2048": 0.1,
+      "pp4096": 0.45
+    },
+    "recommended_makdok_disable_graphs": "1",
+    "recommended_hive_disable_graphs": "0"
+  }
+}
