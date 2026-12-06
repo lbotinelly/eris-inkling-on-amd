@@ -95,7 +95,18 @@ The biggest wins were rarely single magic flags. My favorite part of the whole p
 
 And as a toy to live with day to day, Zero-RoPE KV cartridges change how the model feels. Baking a doc or lore file once and snapping `32k` to `100k` tokens back into memory in `118 ms` to `162 ms` (or scanning `256k` 2-bit sketches in `1.43 ms` on HIP) turns giant context from a coffee break into something instantaneous. If you pull the repo and try just one thing, spin up `companion` or `swarm` and load your first `.bin` cartridge.
 
-## 8. Standing on the shoulders of giants
+## 8. Possibilities: what this opens up
+
+Once a long context snaps awake in half a second and streams back at `100` to `174 tok/s`, Inkling-2-Mini stops feeling like a remote web form and starts acting like modular infrastructure on your desk:
+
+- Swappable companions, game worlds, and reference brains: Keep a folder of `.bin` cartridges for distinct personas, DnD campaigns, codebase guides, or client manuals, and switch between them in `0.16 s` to `1.25 s`. Because `0.53 s` TTFT and `100+ tok/s` generation stay well ahead of human reading and spoken audio speed, offline voice assistants and multi-NPC tabletop or game loops stop stalling between turns.
+- Shared-brief swarms and Git-style reasoning branches: Spin up `swarm` (`-np 8`, up to `376 tok/s` aggregate) or `kv_arena_cli` so multiple specialized agents read one prefilled project brief once instead of eight times. You can snapshot a `50k` working state, test four competing debugging paths or plans in parallel from the exact same boundary, and discard dead ends without re-prefilling history.
+- Attention-native personal memory on local NVMe: Zero-RoPE global KV has no positional lock-in, and `WHT-KV4` shrinks long-range memory to `8.25 KiB/tok` (around `8 GiB` per million tokens). Personal journals, financial records, or private repositories can stay encrypted on your own SSD, get scored on GPU in `1.43 ms` (`256k`) to `5.57 ms` (`1M`) via 2-bit sketches, and load directly into attention instead of relying on choppy RAG text chunks.
+- Mixed hardware working like Lego bricks: You do not need identical flagship GPUs to use this architecture well. On a mixed home setup, say this 24 GB RX 7900 XTX paired with older 8 GB cards like an RTX 3060 Ti and an RTX 3050, the big card can take the `256k` long-context, `4,435 tok/s` prefill, and multi-agent swarm heavy lifting while the 8 GB cards run compressed quants (`FF1024-Healed-Q2_K`) or outer-layer CPU offloads (`token_embd` plus Prelude/Coda experts in system RAM, keeping the `3x`-looped Core `blk.6..17` in VRAM) as dedicated voice, summarizer, or tool workers. Just keep one boundary in mind: `llama-server` `.bin` slot saves are tied to matching model, quant, and engine builds, whereas `.ikv` and `WHT-KV4` cartridges use portable math across ROCm, CUDA, and Metal.
+
+Most of all, every bit of that happens on personal hardware under your own roof. Nobody can rate-limit your swarm, silently evict your prompt cache, change model weights overnight, or charge per-token rent just to keep your own context warm.
+
+## 9. Standing on the shoulders of giants
 
 Everything here builds on work shared openly by the Inkling community:
 
@@ -108,6 +119,6 @@ Everything here builds on work shared openly by the Inkling community:
 - Orual (`@nonbinary.computer`, [`orual/inkspren`](https://github.com/orual/inkspren)) for RDNA4 `gfx1201` ROCm work (`145.6 tok/s`, `ColdCache`), `address_space(1)` `flat_load` elimination notes, and the `-ot token_embd.weight=CPU` placement idea behind Rung 6.
 - Bluesky and GitHub contributors tracked in [`community-sweep.md`](research/community-sweep.md): Iska (`@iskamag.com`), Mei (`@mei.computer`, [`tijs/mei`](https://github.com/tijs/mei)), Chris Patil (`@donotgogently.bsky.social`), Josh Landau (`@jslandau.cc`), Ant Stanley (`@iamstan.dev`), Tima Kunayev (`@dj.kz`), Amy Tobey (`@renice.bsky.social`, [`tobert/nagaya`](https://github.com/tobert/nagaya)), and Oskar (`@austegard.com`).
 
-## 9. Where to go next
+## 10. Where to go next
 
 You can spin up any preset or play with `.bin` and `.ikv` cartridges using [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). If you are adapting this repo to another AMD GPU (`8 GB to 48+ GB`, RDNA 2, RDNA 3, RDNA 3.5 APU, RDNA 4, or CDNA) or handing it to a coding agent, start with [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), and [`docs/getting-started.md`](getting-started.md). For full postmortems and complete benchmark tables, read [`docs/lessons-learned.md`](lessons-learned.md) (`LL-01` through `LL-17`) and [`docs/results.md`](results.md).
