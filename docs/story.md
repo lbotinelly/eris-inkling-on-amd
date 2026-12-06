@@ -1,8 +1,4 @@
-# Chasing 174 tok/s and 256k context on a single AMD GPU
-
-*How a Bluesky thread about an RTX 3090 Ti turned into an AMD RDNA3 HIP port, Zero-RoPE KV cartridges, and a 256k Windows desktop setup on a 24 GB RX 7900 XTX.*
-
-If you want raw tables and JSON numbers without the narrative, head to [`docs/results.md`](results.md) or grab the launcher in [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). Otherwise, here is what happened when I took Inkling-2-Mini to an everyday Windows 11 desktop with an AMD GPU.
+# Chasing the Red Inkling Dragon: 174 tok/s and 256k context on an AMD GPU
 
 ## 1. Why Inkling-2-Mini is fun to optimize
 
@@ -10,7 +6,20 @@ Every so often a model has an architecture that invites systems tinkering almost
 
 Two consequences fall right out of that design. First, only 8 of 48 attention passes grow linearly with context length, and because their keys carry no positional rotation, a prefilled document's KV cache acts like a portable cartridge you can snapshot and reload in milliseconds. Second, looping a `3.8B`-active MoE graph through 48 passes during single-stream (`B=1`) decode triggers thousands of tiny GPU kernel launches per token. After reading President Goku's RTX 3090 Ti thread on CUDA and Eris's work on Metal, I wanted to find out how far my own 24 GB AMD Radeon RX 7900 XTX (`gfx1100`) on Windows 11 could go without sacrificing output quality.
 
-## 2. Building the 4-tier verification gate first
+## 2. What this architecture could open up at home
+
+Before getting into patches and flags, think about why this model got my attention on a home desk in the first place. Because Inkling-2-Mini keeps its global KV free of rotary positions and loops a compact active core, it opens up workflows that feel completely different from renting cloud APIs:
+
+- Swappable companions and reference brains: You could keep a folder of saved character lore, coding guides, or private manuals on your own SSD and snap any of them back into memory like a game cartridge instead of waiting on giant prefills, fast enough for offline voice assistants or multi-character tabletop loops.
+- Shared-brief agent swarms and forked thinking: Several local agents could start from the exact same prefilled project brief without reading it over and over, or fork competing debugging paths from a saved state like temporary Git branches.
+- Attention-native personal memory on NVMe: Instead of stuffing choppy search snippets through text RAG, compressed Zero-RoPE pages could stay privately on your disk, get scored directly on the GPU, and load right into attention.
+- Mixed home GPUs working like Lego bricks: You should not need a matching datacenter rack. On a mixed pile of personal cards, say this 24 GB RX 7900 XTX sitting alongside spare NVIDIA cards like an RTX 3060 Ti and an RTX 3050, the big card could carry heavy context and prefill while the smaller cards run specialist agents or tool calls.
+
+Most of all, all of it would live on your own machine, with full control and no outside vendor in the middle. That was the wish list. Here is what happened once I started tuning the RX 7900 XTX.
+
+(If you want raw tables, JSON numbers, or the one-command launcher right away, jump to [`docs/results.md`](results.md) or [`docs/cartridges-and-presets.md`](cartridges-and-presets.md).)
+
+## 3. Building the 4-tier verification gate first
 
 Before playing with kernels, a 4-tier verification gate ([`bench/run_baseline.py`](../bench/run_baseline.py)) was built, and the very first reality check about Windows desktop benchmarking hit me in the face. My daily-use Desktop Windows holds `~3.8 to 5.1 GiB` of the 24 GB VRAM for the compositor and browser tabs, leaving `~19 to 20.5 GiB` usable. Worse, when Windows WDDM runs out of dedicated GDDR6, it does not crash. It pages allocations over PCIe into Shared System Memory and keeps printing tokens at `2 tok/s` instead of `80 tok/s`.
 
@@ -24,17 +33,6 @@ Every optimization had to clear all four tiers together before I would count it:
 Even the Rung 0 baseline showed how much backend choice matters on a 48-pass MoE: Vulkan prefilled at `58.86 tok/s`, whereas vanilla ROCm/HIP hit `2,408.48 tok/s` (`41x` faster right away) and decoded at `82.19 tok/s` (`B=1`).
 
 ![Decode Throughput Ladder](charts/decode_ladder.png)
-
-## 3. What this architecture could open up at home
-
-Before getting into patches and flags, think about why this model got my attention on a home desk in the first place. Because Inkling-2-Mini keeps its global KV free of rotary positions and loops a compact active core, it opens up workflows that feel completely different from renting cloud APIs:
-
-- Swappable companions and reference brains: You could keep a folder of saved character lore, coding guides, or private manuals on your own SSD and snap any of them back into memory like a game cartridge instead of waiting on giant prefills, fast enough for offline voice assistants or multi-character tabletop loops.
-- Shared-brief agent swarms and forked thinking: Several local agents could start from the exact same prefilled project brief without reading it over and over, or fork competing debugging paths from a saved state like temporary Git branches.
-- Attention-native personal memory on NVMe: Instead of stuffing choppy search snippets through text RAG, compressed Zero-RoPE pages could stay privately on your disk, get scored directly on the GPU, and load right into attention.
-- Mixed home GPUs working like Lego bricks: You should not need a matching datacenter rack. On a mixed pile of personal cards, say this 24 GB RX 7900 XTX sitting alongside spare NVIDIA cards like an RTX 3060 Ti and an RTX 3050, the big card could carry heavy context and prefill while the smaller cards run specialist agents or tool calls.
-
-Most of all, all of it would live on your own machine, with full control and no outside vendor in the middle. That was the wish list. Here is what happened once I started tuning the RX 7900 XTX.
 
 ## 4. Raw RDNA3 speed vs. 4-bit KV fidelity
 
@@ -108,7 +106,7 @@ And as a toy to live with day to day, Zero-RoPE KV cartridges change how the mod
 
 ## 9. Remember those possibilities? Here is how they look with real numbers
 
-Remember those four ideas from Section 3? Here is what they look like with real numbers and commands you can run right now:
+Remember those four ideas from Section 2? Here is what they look like with real numbers and commands you can run right now:
 
 - Swappable companions, worlds, and voice loops: Run `python scripts/serve_inkling.py companion` (`135k` ctx, `DSpark`) and manage states with `python scripts/cartridge.py bake`, `load`, and `ask`. On a `15,981`-token character bible, loading a saved `.bin` cartridge from NVMe cut wait time to `1.25 s` (`8.6x` faster than vanilla ROCm), warm RAM slot caching dropped it to `0.53 s` (`19.9x`), and decode ran at `100` to `174 tok/s`, faster than human speech.
 - Shared-brief swarms and Git-style branches: Run `python scripts/serve_inkling.py swarm` (`-np 8`, up to `376.44 tok/s` aggregate across 8 slots) when multiple agents share one codebase or campaign prefix. For deeper state forking and swapping across sessions, my HIP port of `kv_arena_cli` swapped `100k` tokens back from pageable DRAM in `162.00 ms` (`799.2x` faster than cold prefill) and held a `3.12M`-token warm pool across RAM and SSD.
