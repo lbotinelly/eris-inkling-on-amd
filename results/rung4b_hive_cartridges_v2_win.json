@@ -1,0 +1,361 @@
+{
+  "meta": {
+    "run_id": "rung4b_hive_cartridges_v2_win",
+    "kind": "hive_cartridges",
+    "backend": "rocm",
+    "model_name": "Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "timestamp_utc": "2026-12-06T20:51:50.000348+00:00"
+  },
+  "provenance": {
+    "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+    "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+    "executable": "work\\llama-hive\\build-hip\\bin\\kv_arena_cli.exe",
+    "executable_sha256": "bcb1982ff4bcd21033449e6f9687ebac5486b48c3c3e4ff8fe2872c38da2d4e0",
+    "executable_version": "kv_arena: unknown argument --version\nkv_arena_cli --model M.gguf --in script.jsonl [--out results.jsonl]\n\n  --model PATH        GGUF model path (required)\n  --in PATH           JSONL script (required)\n  --out PATH          JSONL per-op results (default: embed in the stdout summary)\n  --n-ctx N           unified context size (default 524288)\n  --n-batch N         logical batch (default 128)\n  --n-ubatch N        physical batch (default 128)\n  --n-seq-max N       n_seq_max, last seq reserved as scratch (default 8)\n  --threads N         CPU threads (default 8)\n  --ctk T --ctv T     KV type: q4_0 | q8_0 | f16 (default q4_0)\n  --swa-full          full-size SWA cache (default: false = iSWA ring)\n  --no-flash-attn     disable flash attention\n  --cold-moe-layers N prelude+coda MoE layers on CPU (-1 => 10 at >=256k, 0 => VRAM)\n  --ram-cache-mib N   Tier-1 pageable-DRAM .ikv cache (default 6144, max 10240, 0 off)\n  --dma-staging-mib N one pinned DMA ring, split into two halves (default 512, max 512, 0 off)\n  --nvme-cache-dir P  Tier-2 directory for evicted ram:// .ikv blobs\n\nOps include create/append/slice/resize/clone/drop plus arena_stats and defrag.\nA create/append may carry a 32-cell-aligned \"budget\" for the counting allocator.\n  -h, --help          this text",
+    "model_path": "models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+    "draft_path": null,
+    "draft_sha256": null,
+    "command": [
+      "bench/run_hive_cartridges.py",
+      "--out",
+      "results/rung4b_hive_cartridges_v2_win.json"
+    ],
+    "relevant_env": {
+      "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+      "INKLING_FATTN_VEC_GQA3": "1",
+      "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+      "INKLING_KV_TYPE_SWA": "f16",
+      "INKLING_LIVE_WHT_KV": "global",
+      "INKLING_LIVE_WHT_RADEMACHER": "1"
+    }
+  },
+  "hardware": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "driver": "32.0.32029.2010",
+    "ram_gib": 63.82,
+    "os_build": "26300",
+    "os": "Microsoft Windows 11 Pro",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "python": "3.14.7",
+    "llama_version": "built with Clang 22.0.0 for Windows AMD64",
+    "llama_version_full": "ggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB\nversion: 1.0.0-dev (build 12667, commit 1d3aad2fd)\nbuilt with Clang 22.0.0 for Windows AMD64",
+    "devices_output": "Available devices:\n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24410 MiB free)\n\nggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB",
+    "total_vram_mib": 24560.0
+  },
+  "wht_kv4": {
+    "bytes_per_vec": {
+      "q4_0": 72,
+      "wht_k2v2": 34,
+      "wht_kv4": 66
+    },
+    "capture": {
+      "have_sink": true,
+      "kv_heads": 8,
+      "n_tokens": 2048,
+      "q_heads": 24
+    },
+    "global_passes": {
+      "kv_bytes_per_token": 8448,
+      "kv_kib_per_token": 8.25,
+      "passes": 8
+    },
+    "model": "Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "n_ctx": 16384,
+    "n_prompt_tokens": 2748,
+    "page_scan": {
+      "1m": {
+        "cpu_scaled": false,
+        "cuda": true,
+        "ms": 5.602419853210449,
+        "needle_rank": {
+          "10": 1,
+          "50": 1,
+          "90": 1
+        },
+        "page_tokens": 128,
+        "pages": 8192,
+        "pages_requested": 8192,
+        "selected_pages": 18
+      },
+      "256k": {
+        "cpu_scaled": false,
+        "cuda": true,
+        "ms": 1.474310040473938,
+        "needle_rank": {
+          "10": 1,
+          "50": 1,
+          "90": 1
+        },
+        "page_tokens": 64,
+        "pages": 4096,
+        "pages_requested": 4096,
+        "selected_pages": 26
+      },
+      "q_dim": 128,
+      "q_heads": 24
+    },
+    "schema": "e56_ikv_wht/v1",
+    "synthetic": false,
+    "tiered_swa": {
+      "fp16_bytes": 167772160,
+      "inner": 256,
+      "outer": 768,
+      "passes": 40,
+      "payload_bytes": 27525120,
+      "payload_mib": 26.25,
+      "q4_0_padded_bytes": 197132288,
+      "window": 1024
+    },
+    "variants": [
+      {
+        "attention_cosine": 0.9978386335503159,
+        "attention_mse": 0.0031085989691915917,
+        "bytes_per_vec": 72,
+        "logits_measured": true,
+        "name": "q4_0",
+        "output_logit_kl": 0.01604054444807784,
+        "top1_match": true,
+        "top1_token": 198287
+      },
+      {
+        "attention_cosine": 0.9985587146142817,
+        "attention_mse": 0.0020560152399198696,
+        "bytes_per_vec": 66,
+        "logits_measured": true,
+        "name": "wht_kv4",
+        "output_logit_kl": 0.00657771503628325,
+        "sink_fold_equiv_max_err": 0.0,
+        "top1_match": true,
+        "top1_token": 198287
+      },
+      {
+        "attention_cosine": 0.9986436830844955,
+        "attention_mse": 0.0018953024933439505,
+        "bytes_per_vec": 66,
+        "logits_measured": true,
+        "name": "wht_kv4_dc",
+        "output_logit_kl": 0.005654114590356187,
+        "sink_fold_equiv_max_err": 5.329070518200751e-15,
+        "top1_match": true,
+        "top1_token": 198287
+      },
+      {
+        "attention_cosine": 0.9985587146142817,
+        "attention_mse": 0.0020560152399198696,
+        "bytes_per_vec": 66,
+        "logits_measured": true,
+        "name": "wht_tiered_swa",
+        "output_logit_kl": 0.005088510052801314,
+        "sink_fold_equiv_max_err": 0.0,
+        "top1_match": true,
+        "top1_token": 198287
+      },
+      {
+        "attention_cosine": 0.9986436830844955,
+        "attention_mse": 0.0018953024933439505,
+        "bytes_per_vec": 66,
+        "logits_measured": true,
+        "name": "wht_combined",
+        "output_logit_kl": 0.005125146143292906,
+        "sink_fold_equiv_max_err": 5.329070518200751e-15,
+        "top1_match": true,
+        "top1_token": 198287
+      }
+    ],
+    "wht": {
+      "anchor_tokens": 4,
+      "d": 128,
+      "global_layers": [
+        5,
+        11,
+        17,
+        23
+      ],
+      "gqa": 3,
+      "h_kv": 8,
+      "h_q": 24,
+      "log2_d": 7,
+      "page_bytes": 540672,
+      "page_tokens": 64
+    }
+  },
+  "kv_arena_swaps": [
+    {
+      "label": "32k",
+      "needle": "COBALT",
+      "n_tokens": 40501,
+      "query_tokens": 10,
+      "prefill_ms": 29242.07,
+      "swap_save_dram_ms": 173.86,
+      "swap_bytes": 545363912,
+      "dram_load_ms": 61.04,
+      "nvme_load_ms": 379.14,
+      "nvme_file_bytes": 545525920,
+      "dram_speedup_vs_cold_prefill": 479.1,
+      "nvme_speedup_vs_cold_prefill": 77.1,
+      "greedy_exact_continuation": true,
+      "dram_greedy_exact_continuation": true,
+      "nvme_queried": false,
+      "nvme_greedy_exact_continuation": null,
+      "nvme_query_note": "Upstream kv_arena_cli op_query fails on uncached-logit disk swap_load due to [0,-1) scratch copy position collision; NVMe timing measured independently of DRAM query.",
+      "needle_recalled": true,
+      "dram_needle_recalled": true,
+      "nvme_needle_recalled": null,
+      "ref_query_tokens": [
+        198259,
+        147313,
+        51,
+        68014,
+        146670,
+        146311,
+        12,
+        148090,
+        25,
+        149876
+      ],
+      "dram_query_tokens": [
+        198259,
+        147313,
+        51,
+        68014,
+        146670,
+        146311,
+        12,
+        148090,
+        25,
+        149876
+      ],
+      "dma_staging_pinned": true,
+      "ram_stats": {
+        "cap_bytes": 6442450944,
+        "dma_staging_bytes": 268435456,
+        "dma_staging_pinned": true,
+        "entries": 2,
+        "evictions": 0,
+        "hits": 2,
+        "misses": 0,
+        "nvme_cache_dir": "",
+        "nvme_hits": 0,
+        "nvme_misses": 0,
+        "nvme_spills": 0,
+        "ok": true,
+        "op": "ram_stats",
+        "pageable_entries": true,
+        "pinned_supported": true,
+        "used_bytes": 754634836
+      },
+      "bos_strip_cartridge": {
+        "compile_ms": null,
+        "bytes": null,
+        "bos_strip": 8,
+        "query_text": " OBSIDIAN\nQuestion: What is the primary calibration code",
+        "needle_recalled": true
+      }
+    },
+    {
+      "label": "100k",
+      "needle": "VERMILION",
+      "n_tokens": 126501,
+      "query_tokens": 10,
+      "prefill_ms": 129371.68,
+      "swap_save_dram_ms": 408.23,
+      "swap_bytes": 1338971912,
+      "dram_load_ms": 159.17,
+      "nvme_load_ms": 1029.3,
+      "nvme_file_bytes": 1339477920,
+      "dram_speedup_vs_cold_prefill": 812.8,
+      "nvme_speedup_vs_cold_prefill": 125.7,
+      "greedy_exact_continuation": true,
+      "dram_greedy_exact_continuation": true,
+      "nvme_queried": false,
+      "nvme_greedy_exact_continuation": null,
+      "nvme_query_note": "Upstream kv_arena_cli op_query fails on uncached-logit disk swap_load due to [0,-1) scratch copy position collision; NVMe timing measured independently of DRAM query.",
+      "needle_recalled": true,
+      "dram_needle_recalled": true,
+      "nvme_needle_recalled": null,
+      "ref_query_tokens": [
+        198457,
+        148277,
+        145934,
+        198,
+        58,
+        146142,
+        198275,
+        199065,
+        60,
+        198
+      ],
+      "dram_query_tokens": [
+        198457,
+        148277,
+        145934,
+        198,
+        58,
+        146142,
+        198275,
+        199065,
+        60,
+        198
+      ],
+      "dma_staging_pinned": true,
+      "ram_stats": {
+        "cap_bytes": 6442450944,
+        "dma_staging_bytes": 268435456,
+        "dma_staging_pinned": true,
+        "entries": 1,
+        "evictions": 0,
+        "hits": 1,
+        "misses": 0,
+        "nvme_cache_dir": "",
+        "nvme_hits": 0,
+        "nvme_misses": 0,
+        "nvme_spills": 0,
+        "ok": true,
+        "op": "ram_stats",
+        "pageable_entries": true,
+        "pinned_supported": true,
+        "used_bytes": 1338971912
+      }
+    }
+  ],
+  "two_tier_pool_3m": {
+    "synthetic_storage_test": true,
+    "no_buffering": false,
+    "sample_size": 200,
+    "unique_tokens": 3121472,
+    "unique_pages": 48773,
+    "tier1_pages": 12907,
+    "tier1_mib": 6655.17,
+    "tier2_pages": 35866,
+    "tier2_mib": 18493.41,
+    "dedup_hits": 240,
+    "process_rss_mib": 0.0,
+    "dram_session": "worker11",
+    "dram_requested_tokens": 180000,
+    "dram_actual_tokens": 180032,
+    "swap_dram_worker_ms": 1.94,
+    "swap_240k_dram_ms": 1.94,
+    "swap_100k_nvme_ms": 228.7,
+    "nvme_100k_actual_tokens": 100032,
+    "swap_240k_nvme_ms": 409.5,
+    "nvme_240k_actual_tokens": 240000,
+    "needle_reconstruction_pct": 100.0,
+    "wall_s": 40.62
+  },
+  "tier3_resources": {
+    "telemetry_available": true,
+    "monitor_error": null,
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 4452.01,
+    "peak_dedicated_vram_mib": 23811.68,
+    "delta_vram_mib": 19359.66,
+    "min_free_vram_mib": 748.32,
+    "baseline_shared_gpu_mem_mib": 595.84,
+    "peak_shared_gpu_mem_mib": 1531.7,
+    "delta_shared_gpu_mem_mib": 935.86,
+    "peak_host_rss_mib": 2766.18,
+    "samples": 227
+  }
+}

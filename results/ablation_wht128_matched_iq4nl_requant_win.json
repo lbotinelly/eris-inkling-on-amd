@@ -1,0 +1,272 @@
+{
+  "meta": {
+    "kind": "matched_weight_wht128_ablation",
+    "model_name": "Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "reference_file": "ref_hive_iq4nl_requant_fp16kv.json",
+    "trace_file": "ablation_wht128_matched_iq4nl_requant_win.traces.json",
+    "metric_version": "v2_token_id_topk_surrogate",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "driver": "32.0.32029.2010",
+    "elapsed_s": 109.19,
+    "timestamp_utc": "2026-12-06T20:39:43.916751+00:00"
+  },
+  "arms": {
+    "fp16_ref": {
+      "kv_type": "f16",
+      "vs_matched_fp16_ref": null,
+      "t2_server_decode": {
+        "tokens_evaluated": 56,
+        "tokens_predicted": 256,
+        "predicted_per_second": 66.53481466792604
+      },
+      "t1c_long_prose": {
+        "tokens_predicted": 772,
+        "predicted_per_second": 66.23171358280153,
+        "word_count": 545,
+        "total_8grams": 538,
+        "exact_dup8": 0,
+        "near_dup8": 0
+      },
+      "tier3_resources": {
+        "telemetry_available": true,
+        "monitor_error": null,
+        "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+        "total_vram_mib": 24560.0,
+        "baseline_dedicated_vram_mib": 4664.0,
+        "peak_dedicated_vram_mib": 20224.29,
+        "delta_vram_mib": 15560.29,
+        "min_free_vram_mib": 4335.71,
+        "baseline_shared_gpu_mem_mib": 506.83,
+        "peak_shared_gpu_mem_mib": 628.65,
+        "delta_shared_gpu_mem_mib": 121.82,
+        "peak_host_rss_mib": 15151.62,
+        "samples": 32
+      },
+      "provenance": {
+        "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+        "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+        "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+        "executable_sha256": "db9a7a4bed990416a974582bfe4b54b6b469102555497c04eb66496da68d170d",
+        "executable_version": "version: 1.0.0-dev (build 12667, commit 1d3aad2fd)\nbuilt with Clang 22.0.0 for Windows AMD64",
+        "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+        "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+        "draft_path": null,
+        "draft_sha256": null,
+        "command": [
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+          "-m",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "18120",
+          "-ngl",
+          "99",
+          "-c",
+          "8192",
+          "-np",
+          "1",
+          "-b",
+          "2048",
+          "-ub",
+          "512",
+          "-fa",
+          "on",
+          "-ctk",
+          "f16",
+          "-ctv",
+          "f16",
+          "--no-webui",
+          "--log-file",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\wht_ab_fp16_ref.log"
+        ],
+        "relevant_env": {
+          "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+          "INKLING_FATTN_VEC_GQA3": "1",
+          "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+          "INKLING_KV_TYPE_SWA": "f16"
+        }
+      }
+    },
+    "q4_unrotated": {
+      "kv_type": "q4_0",
+      "vs_matched_fp16_ref": {
+        "metric_version": "v2_token_id_topk_surrogate",
+        "token_key_mode": "id",
+        "greedy_matches": 195,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.609375,
+        "kl_steps": 320,
+        "mean_kl": 9.395562023223277,
+        "max_kl": 27.63102111447638,
+        "step0_mean_kl": 0.5122484310220383,
+        "step0_max_kl": 2.31062476078496,
+        "first_diverge_step_mean": 19.4
+      },
+      "t2_server_decode": {
+        "tokens_evaluated": 56,
+        "tokens_predicted": 256,
+        "predicted_per_second": 65.68144499178983
+      },
+      "t1c_long_prose": {
+        "tokens_predicted": 654,
+        "predicted_per_second": 65.46611371694537,
+        "word_count": 482,
+        "total_8grams": 475,
+        "exact_dup8": 0,
+        "near_dup8": 0
+      },
+      "tier3_resources": {
+        "telemetry_available": true,
+        "monitor_error": null,
+        "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+        "total_vram_mib": 24560.0,
+        "baseline_dedicated_vram_mib": 4654.25,
+        "peak_dedicated_vram_mib": 20036.04,
+        "delta_vram_mib": 15381.79,
+        "min_free_vram_mib": 4523.96,
+        "baseline_shared_gpu_mem_mib": 506.83,
+        "peak_shared_gpu_mem_mib": 626.97,
+        "delta_shared_gpu_mem_mib": 120.14,
+        "peak_host_rss_mib": 15132.04,
+        "samples": 30
+      },
+      "provenance": {
+        "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+        "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+        "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+        "executable_sha256": "db9a7a4bed990416a974582bfe4b54b6b469102555497c04eb66496da68d170d",
+        "executable_version": "version: 1.0.0-dev (build 12667, commit 1d3aad2fd)\nbuilt with Clang 22.0.0 for Windows AMD64",
+        "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+        "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+        "draft_path": null,
+        "draft_sha256": null,
+        "command": [
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+          "-m",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "18121",
+          "-ngl",
+          "99",
+          "-c",
+          "8192",
+          "-np",
+          "1",
+          "-b",
+          "2048",
+          "-ub",
+          "512",
+          "-fa",
+          "on",
+          "-ctk",
+          "q4_0",
+          "-ctv",
+          "q4_0",
+          "--no-webui",
+          "--log-file",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\wht_ab_q4_unrotated.log"
+        ],
+        "relevant_env": {
+          "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+          "INKLING_FATTN_VEC_GQA3": "1",
+          "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+          "INKLING_KV_TYPE_SWA": "f16"
+        }
+      }
+    },
+    "q4_wht128_rademacher": {
+      "kv_type": "q4_0",
+      "vs_matched_fp16_ref": {
+        "metric_version": "v2_token_id_topk_surrogate",
+        "token_key_mode": "id",
+        "greedy_matches": 203,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.634375,
+        "kl_steps": 320,
+        "mean_kl": 8.79567413127521,
+        "max_kl": 27.631021091103026,
+        "step0_mean_kl": 0.3886247950261176,
+        "step0_max_kl": 1.0795986277829286,
+        "first_diverge_step_mean": 16.3
+      },
+      "t2_server_decode": {
+        "tokens_evaluated": 56,
+        "tokens_predicted": 256,
+        "predicted_per_second": 64.91736020046481
+      },
+      "t1c_long_prose": {
+        "tokens_predicted": 1024,
+        "predicted_per_second": 63.98390032471673,
+        "word_count": 759,
+        "total_8grams": 752,
+        "exact_dup8": 0,
+        "near_dup8": 0
+      },
+      "tier3_resources": {
+        "telemetry_available": true,
+        "monitor_error": null,
+        "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+        "total_vram_mib": 24560.0,
+        "baseline_dedicated_vram_mib": 4686.0,
+        "peak_dedicated_vram_mib": 20042.54,
+        "delta_vram_mib": 15356.54,
+        "min_free_vram_mib": 4517.46,
+        "baseline_shared_gpu_mem_mib": 505.15,
+        "peak_shared_gpu_mem_mib": 627.43,
+        "delta_shared_gpu_mem_mib": 122.28,
+        "peak_host_rss_mib": 15133.57,
+        "samples": 36
+      },
+      "provenance": {
+        "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+        "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+        "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+        "executable_sha256": "db9a7a4bed990416a974582bfe4b54b6b469102555497c04eb66496da68d170d",
+        "executable_version": "version: 1.0.0-dev (build 12667, commit 1d3aad2fd)\nbuilt with Clang 22.0.0 for Windows AMD64",
+        "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+        "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+        "draft_path": null,
+        "draft_sha256": null,
+        "command": [
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-server.exe",
+          "-m",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "18122",
+          "-ngl",
+          "99",
+          "-c",
+          "8192",
+          "-np",
+          "1",
+          "-b",
+          "2048",
+          "-ub",
+          "512",
+          "-fa",
+          "on",
+          "-ctk",
+          "q4_0",
+          "-ctv",
+          "q4_0",
+          "--no-webui",
+          "--log-file",
+          "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\wht_ab_q4_wht128_rademacher.log"
+        ],
+        "relevant_env": {
+          "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+          "INKLING_FATTN_VEC_GQA3": "1",
+          "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+          "INKLING_KV_TYPE_SWA": "f16",
+          "INKLING_LIVE_WHT_KV": "global",
+          "INKLING_LIVE_WHT_RADEMACHER": "1"
+        }
+      }
+    }
+  }
+}

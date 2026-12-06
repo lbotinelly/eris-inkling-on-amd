@@ -1,0 +1,128 @@
+{
+  "meta": {
+    "kind": "rdna3_tunables_ablation_v2",
+    "graph_toggle_fix": "GGML_CUDA_DISABLE_GRAPHS is unset for graph_on and =1 for graph_off (getenv!=nullptr check)",
+    "gpu": "AMD Radeon RX 7900 XTX (gfx1100)",
+    "os": "Windows 11 WDDM",
+    "elapsed_s": 303.64
+  },
+  "provenance": {
+    "makdok": {
+      "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+      "engine_git_head": "64d6de3f330689ce4e713c25d7a90ae6a9a36ae6",
+      "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-makdok\\build-hip\\bin\\llama-bench.exe",
+      "executable_sha256": "9567358e951dc05d403997454673b37e8236032da6195f44ff0ba0f6b2f7f72b",
+      "executable_version": "ggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB\nversion: 1.0.0-dev (build 1, commit 64d6de3)\nbuilt with Clang 22.0.0 for Windows AMD64 (Compiled by the Unsloth team)",
+      "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf",
+      "model_sha256": "55961ca9c242ac12aa19c019a180db51b1b6a2bd7bda7e8d6f455e698f0023d1",
+      "draft_path": null,
+      "draft_sha256": null,
+      "command": null,
+      "relevant_env": {}
+    },
+    "hive": {
+      "repo_git_head": "5562eb949c52afaa819e82f3c8ff61d708f98bd6",
+      "engine_git_head": "1d3aad2fd811a2a5efdd4eeb192eaefc1764519c",
+      "executable": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\work\\llama-hive\\build-hip\\bin\\llama-bench.exe",
+      "executable_sha256": "64c33d0f31cc41c69b4215d0c5553cba5ba8473ec92904a06c2da8ea192b15e6",
+      "executable_version": "ggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB\nversion: 1.0.0-dev (build 12667, commit 1d3aad2fd)\nbuilt with Clang 22.0.0 for Windows AMD64",
+      "model_path": "E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\Inkling-2-Mini-IQ4_NL-requant.gguf",
+      "model_sha256": "c96be9003cdecf47f08b42657c794921d67c2f9b670128e7daa66333be2a935c",
+      "draft_path": null,
+      "draft_sha256": null,
+      "command": null,
+      "relevant_env": {
+        "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+        "INKLING_FATTN_VEC_GQA3": "1",
+        "INKLING_FATTN_VEC_GQA3_MAX_B": "1",
+        "INKLING_KV_TYPE_SWA": "f16",
+        "INKLING_LIVE_WHT_KV": "global",
+        "INKLING_LIVE_WHT_RADEMACHER": "1"
+      }
+    }
+  },
+  "hip_graph_makdok": {
+    "graph_on": {
+      "bench": {
+        "tg128_d0": 104.98,
+        "tg128_d4096": 101.16,
+        "tg128_d16384": 97.27,
+        "pp512": 4214.06
+      },
+      "batched": {
+        "B1": 104.17,
+        "B4": 266.61,
+        "B8": 365.82
+      }
+    },
+    "graph_off": {
+      "bench": {
+        "tg128_d0": 108.55,
+        "tg128_d4096": 101.8,
+        "tg128_d16384": 98.81,
+        "pp512": 4086.43
+      },
+      "batched": {
+        "B1": 103.12,
+        "B4": 267.67,
+        "B8": 363.49
+      }
+    }
+  },
+  "hip_graph_hive": {
+    "graph_on": {
+      "bench": {
+        "tg128_d0": 65.74,
+        "tg128_d4096": 62.65,
+        "tg128_d16384": 61.01,
+        "pp512": 2087.22
+      }
+    },
+    "graph_off": {
+      "bench": {
+        "tg128_d0": 65.8,
+        "tg128_d4096": 62.41,
+        "tg128_d16384": 61.0,
+        "pp512": 2100.7
+      }
+    }
+  },
+  "inkling2_last_rows": {
+    "last_rows_0": {
+      "pp512": 4279.78,
+      "pp2048": 4447.83,
+      "pp4096": 4420.21
+    },
+    "last_rows_16": {
+      "pp512": 4173.78,
+      "pp2048": 4460.26,
+      "pp4096": 4473.75
+    }
+  },
+  "deltas": {
+    "makdok_graph_off_vs_on_pct": {
+      "tg128_d0": 3.4,
+      "tg128_d4096": 0.63,
+      "tg128_d16384": 1.58,
+      "pp512": -3.03
+    },
+    "makdok_batched_graph_off_vs_on_pct": {
+      "B1": -1.01,
+      "B4": 0.4,
+      "B8": -0.64
+    },
+    "hive_graph_off_vs_on_pct": {
+      "tg128_d0": 0.09,
+      "tg128_d4096": -0.38,
+      "tg128_d16384": -0.02,
+      "pp512": 0.65
+    },
+    "makdok_last_rows_16_vs_0_pct": {
+      "pp512": -2.48,
+      "pp2048": 0.28,
+      "pp4096": 1.21
+    },
+    "recommended_makdok_graphs_enabled": false,
+    "recommended_hive_graphs_enabled": false
+  }
+}
