@@ -394,7 +394,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=Path("results/rung2d_makdok_slot_cartridge_win.json"))
     args = ap.parse_args()
 
-    extra_paths = args.extra_path or [r"E:\repo\github\sylin-org\eris-inkling-on-amd\work\rocm-sdk\bin"]
+    extra_paths = args.extra_path or [str(_REPO_ROOT / "work" / "rocm-sdk" / "bin")]
     run_benchmark(
         bin_dir=args.bin_dir,
         model_path=args.model,

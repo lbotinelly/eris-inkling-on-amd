@@ -1,4 +1,4 @@
-# Agent Instructions — `eris-inkling-on-amd`
+# Agent Instructions — `inkling-SoG-ROCm`
 
 Welcome! If you are an AI coding agent bootstrapping or extending this repository for **Inkling-2-Mini** on AMD GPUs, read **[`docs/getting-started.md`](docs/getting-started.md)** first — it is the full host probe, toolchain/model checklist, build guide, and pitfall manual written by the previous agent so you don't rediscover traps the hard way.
 

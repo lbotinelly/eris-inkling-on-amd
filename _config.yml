@@ -1,5 +1,5 @@
-title: eris-inkling-on-amd
-description: Inkling-2-Mini on AMD RDNA3 (RX 7900 XTX) — HIP Port, Zero-RoPE KV Cartridges & 256k All-GPU Benchmarks
+title: inkling-SoG-ROCm
+description: Inkling-2-Mini on AMD RDNA3 (RX 7900 XTX, Shoulders of Giants edition) — HIP Port, Zero-RoPE KV Cartridges & 256k All-GPU Benchmarks
 theme: jekyll-theme-primer
 plugins:
   - jekyll-relative-links

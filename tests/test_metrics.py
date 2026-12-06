@@ -1,4 +1,4 @@
-"""Unit tests for the eris-inkling-on-amd benchmark and parity harness."""
+"""Unit tests for the inkling-SoG-ROCm benchmark and parity harness."""
 
 from __future__ import annotations
 

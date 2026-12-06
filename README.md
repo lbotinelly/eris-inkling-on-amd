@@ -1,4 +1,6 @@
-# eris-inkling-on-amd
+# inkling-SoG-ROCm
+
+*(**Shoulders of Giants** edition — AMD ROCm/HIP)*
 
 End-to-end reproduction, AMD RDNA3 (`gfx1100`) HIP porting, Zero-RoPE KV cartridge engineering, and cross-engine optimization of **Inkling-2-Mini** (Thinking Machines Lab's 26.4B total / 3.8B active looped hybrid MoE transformer) on a single **24 GB AMD Radeon RX 7900 XTX** running Windows 11.
 
@@ -142,7 +144,7 @@ scripts\build-llama-hip-win.cmd
 ### 3. Run Rung 5a / 5b (Streaming Coda Re-Quant + Hybrid NVFP4 131k Benchmark)
 ```powershell
 # Prepend unified ROCm SDK DLLs before running HIP binaries
-$env:PATH = "E:\repo\github\sylin-org\eris-inkling-on-amd\work\rocm-sdk\bin;" + $env:PATH
+$env:PATH = "$PWD\work\rocm-sdk\bin;" + $env:PATH
 
 # Stream-requantize Makdok coda layers (preserving native NVFP4 blk.0..19)
 work\llama-hive\build-hip\bin\gguf_stream_requant_multi.exe `

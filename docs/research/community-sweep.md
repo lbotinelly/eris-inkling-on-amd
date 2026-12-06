@@ -28,7 +28,7 @@
 
 ### Actionable Candidates Evaluated for RX 7900 XTX (`gfx1100`)
 
-| Candidate Optimization | Status in `eris-inkling-on-amd` | Applicability / Next-Step Priority |
+| Candidate Optimization | Status in `inkling-SoG-ROCm` | Applicability / Next-Step Priority |
 |---|---|---|
 | Native RDNA3 WMMA + Inkling fusions (`Makdok`) | **Implemented & benchmarked (`Rung 2a–2d`, `5a–5b`)** | `111.18 tok/s` `B=1`, `4,435.64 tok/s` `pp2048` |
 | Rademacher `WHT-128` live KV + `GQA-3` + `WHT-KV4` / `kv_arena` | **Implemented & benchmarked (`Rung 3b`, `4a`, `4b`)** | `step0_mean_kl = 0.2246`, `799.2×` DRAM load, `1.429 ms` HIP page scan |

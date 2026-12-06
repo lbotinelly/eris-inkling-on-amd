@@ -1,1 +1,1 @@
-"""Benchmark and parity harness package for eris-inkling-on-amd."""
+"""Benchmark and parity harness package for inkling-SoG-ROCm."""

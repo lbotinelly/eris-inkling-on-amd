@@ -1,4 +1,4 @@
-# Engineering Lessons Learned — `eris-inkling-on-amd`
+# Engineering Lessons Learned — `inkling-SoG-ROCm`
 
 This document captures concrete incidents, silent failure modes, root causes, and verified mitigations discovered while building, porting, and benchmarking **Inkling-2-Mini** on AMD RDNA3 (`gfx1100`, Radeon RX 7900 XTX 24 GB) under Windows 11 WDDM + ROCm 7.2.1.
 

@@ -302,7 +302,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=Path("results/rung4b_hive_cartridges_hip_win.json"))
     args = ap.parse_args()
 
-    extra_paths = [r"E:\repo\github\sylin-org\eris-inkling-on-amd\work\rocm-sdk\bin"]
+    extra_paths = [str(_REPO_ROOT / "work" / "rocm-sdk" / "bin")]
     env = _build_env(extra_paths)
     # Match full 0001-0005 stack env
     env["GGML_CUDA_INKLING_EXACT_ATTNRES"] = "1"

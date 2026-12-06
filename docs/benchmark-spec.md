@@ -1,6 +1,6 @@
 # Benchmark & Parity Specification
 
-This document defines the 4-tier verification and benchmarking protocol used in `eris-inkling-on-amd` to evaluate **Inkling-2-Mini** on the AMD Radeon RX 7900 XTX (`gfx1100`, 24 GB VRAM) across vanilla baselines and optimized backends.
+This document defines the 4-tier verification and benchmarking protocol used in `inkling-SoG-ROCm` to evaluate **Inkling-2-Mini** on the AMD Radeon RX 7900 XTX (`gfx1100`, 24 GB VRAM) across vanilla baselines and optimized backends.
 
 ---
 
