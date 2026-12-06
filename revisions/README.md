@@ -8,6 +8,8 @@ Findings are anchored to that snapshot. If implementation changes arrive after i
 
 **Follow-up verification:** [04-follow-up-verification.md](04-follow-up-verification.md) reviews the fixes and new evidence through `90e7c9c`. It confirms substantial repairs and records the remaining acceptance, provenance, compatibility, and publication gaps. Read it alongside [RESOLUTION.md](RESOLUTION.md) for the current review status.
 
+**Latest pass:** [05-frontier-experiments-review.md](05-frontier-experiments-review.md) reviews `71cef60`, verifies the Revision 04 repairs, and assesses the new two-cartridge composition, Tier-2 reload, approximately 240k-token recall, and Makdok tuning experiments. It records the few remaining implementation gaps and suggested article additions.
+
 ## Assessment
 
 The repository has a useful Windows ROCm integration study, concrete constrained-memory engineering, inspectable porting work, and an unusually helpful record of failed experiments. Its main remaining problems concern the agreement between effective configuration, what a measurement covers, and the claim attached to it.
@@ -28,6 +30,7 @@ Preserve that workflow and the character/cartridge demonstrations when applying 
 | [02-benchmark-validity.md](02-benchmark-validity.md) | Token identity, reference handling, acceptance criteria, fidelity controls, synthetic storage measurements, context-depth labels, and latency methodology. |
 | [03-editorial-and-claim-corrections.md](03-editorial-and-claim-corrections.md) | Already-corrected story passages, remaining public claims, suggested replacement wording, and synchronization across README, article, charts, and generated tables. |
 | [04-follow-up-verification.md](04-follow-up-verification.md) | Verification of the implementation/evidence/publication updates at `90e7c9c`, confirmed improvements, remaining gaps, and focused acceptance checks. |
+| [05-frontier-experiments-review.md](05-frontier-experiments-review.md) | New capability demonstrations and tuning probes at `71cef60`, verification of Revision 04 repairs, remaining focused fixes, and suggested story copy. |
 
 Issue identifiers remain stable across documents: `IMP-*` for implementation, `BEN-*` for benchmark interpretation, and `DOC-*` for editorial changes. Overlapping issues are cross-referenced so one fix can close several symptoms without duplicating work.
 
