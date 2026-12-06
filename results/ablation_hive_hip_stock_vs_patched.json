@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "model": "Inkling-2-Mini-IQ4_NL.gguf",
+    "backend": "rocm",
+    "gpu": "RX 7900 XTX gfx1100"
+  },
+  "stock_disabled": {
+    "label": "stock_1d3aad2fd_disabled",
+    "env": {
+      "GGML_CUDA_NO_INKLING_FUSE": "1",
+      "GGML_CUDA_NO_SHAPE_KEY": "1",
+      "INKLING_NO_PHASE2": "1",
+      "INKLING_NO_PHASE3": "1",
+      "INKLING_FATTN_VEC_GQA3": "0",
+      "INKLING_FA_REL": "0"
+    },
+    "rows": [
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 1673.323538,
+        "stddev_ts": 7.384003
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 45.843727,
+        "stddev_ts": 0.137115
+      },
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 1053.479789,
+        "stddev_ts": 10.125139
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 44.878611,
+        "stddev_ts": 0.164929
+      }
+    ]
+  },
+  "patched_0001_0003": {
+    "label": "patched_0001_0003_exact",
+    "env": {
+      "GGML_CUDA_INKLING_EXACT_ATTNRES": "1",
+      "INKLING_LIVE_WHT_KV": "off",
+      "INKLING_FATTN_VEC_GQA3": "0"
+    },
+    "rows": [
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 2096.645567,
+        "stddev_ts": 25.748356
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 65.368584,
+        "stddev_ts": 0.645057
+      },
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 1795.966186,
+        "stddev_ts": 51.519606
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 63.596997,
+        "stddev_ts": 0.324822
+      }
+    ]
+  }
+}

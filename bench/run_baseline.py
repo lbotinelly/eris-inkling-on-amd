@@ -147,32 +147,36 @@ def _run_llama_bench(
             ]
         )
     if depths:
-        cmds.append(
-            [
-                str(bench_exe),
-                "-m",
-                str(model_path),
-                "-ngl",
-                "99",
-                "-fa",
-                "1",
-                "-ctk",
-                kv_type_k,
-                "-ctv",
-                kv_type_v,
-                "-r",
-                "1",
-                "--no-warmup",
-                "-p",
-                "0",
-                "-n",
-                "128",
-                "-d",
-                ",".join(str(x) for x in depths),
-                "-o",
-                "json",
-            ]
-        )
+        small_depths = [d for d in depths if d < 65536]
+        large_depths = [d for d in depths if d >= 65536]
+        depth_batches = ([small_depths] if small_depths else []) + [[d] for d in large_depths]
+        for dbatch in depth_batches:
+            cmds.append(
+                [
+                    str(bench_exe),
+                    "-m",
+                    str(model_path),
+                    "-ngl",
+                    "99",
+                    "-fa",
+                    "1",
+                    "-ctk",
+                    kv_type_k,
+                    "-ctv",
+                    kv_type_v,
+                    "-r",
+                    "1",
+                    "--no-warmup",
+                    "-p",
+                    "0",
+                    "-n",
+                    "128",
+                    "-d",
+                    ",".join(str(x) for x in dbatch),
+                    "-o",
+                    "json",
+                ]
+            )
     for cmd in cmds:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         monitor.add_pid(proc.pid)

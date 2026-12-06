@@ -1,0 +1,130 @@
+diff --git a/src/ikv_wht/wht_kernels.cu b/src/ikv_wht/wht_kernels_hip.cpp
+index de4a9ec..c633b33 100644
+--- a/src/ikv_wht/wht_kernels.cu
++++ b/src/ikv_wht/wht_kernels_hip.cpp
+@@ -1,16 +1,11 @@
+ // SPDX-License-Identifier: Apache-2.0
+-// WHT-2bit Quest-style page scanner.
+-//
+-// A page holds ``page_tokens`` keys per KV head, each packed as a 34-byte
+-// WHT-2bit sketch.  One CUDA block owns one page; the eight warps own the
+-// eight KV heads.  For each token the three query heads of the GQA group are
+-// summed, the maximum over tokens is kept, and the page score is the maximum
+-// over the eight KV heads.  That is the same reduction as page_scores_cpu().
++// WHT-2bit Quest-style page scanner (AMD ROCm/HIP port for RDNA3 Wave32).
+ #include "wht_kernels.hpp"
+ 
+-#include <cuda_fp16.h>
+-#include <cuda_runtime.h>
++#include <hip/hip_fp16.h>
++#include <hip/hip_runtime.h>
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <cstdint>
+ #include <limits>
+@@ -65,7 +60,7 @@ __global__ void scan_pages_kernel(const std::uint8_t * __restrict__ sketches,
+             }
+         }
+         for (int offset = kWarp / 2; offset > 0; offset >>= 1) {
+-            acc += __shfl_down_sync(0xffffffffu, acc, offset);
++            acc += __shfl_down(acc, offset, kWarp);
+         }
+         if (lane == 0) {
+             best = fmaxf(best, acc);
+@@ -87,8 +82,6 @@ __global__ void scan_pages_kernel(const std::uint8_t * __restrict__ sketches,
+ 
+ }  // namespace
+ 
+-// Runs the scanner and returns the best-of-iters milliseconds.  ``scores`` has
+-// n_pages entries on the host after the call.
+ int ikv_wht_scan_pages_cuda(const std::uint8_t * h_sketch,
+                             const float * h_q,
+                             int n_pages,
+@@ -108,50 +101,50 @@ int ikv_wht_scan_pages_cuda(const std::uint8_t * h_sketch,
+     std::uint8_t * d_sketch = nullptr;
+     float * d_q = nullptr;
+     float * d_scores = nullptr;
+-    cudaError_t err = cudaMalloc(&d_sketch, sketch_bytes);
+-    if (err == cudaSuccess) err = cudaMalloc(&d_q, ikv_wht::H_Q * ikv_wht::D * sizeof(float));
+-    if (err == cudaSuccess) err = cudaMalloc(&d_scores, static_cast<std::size_t>(n_pages) * sizeof(float));
+-    if (err == cudaSuccess) {
+-        err = cudaMemcpy(d_sketch, h_sketch, sketch_bytes, cudaMemcpyHostToDevice);
++    hipError_t err = hipMalloc(&d_sketch, sketch_bytes);
++    if (err == hipSuccess) err = hipMalloc(&d_q, ikv_wht::H_Q * ikv_wht::D * sizeof(float));
++    if (err == hipSuccess) err = hipMalloc(&d_scores, static_cast<std::size_t>(n_pages) * sizeof(float));
++    if (err == hipSuccess) {
++        err = hipMemcpy(d_sketch, h_sketch, sketch_bytes, hipMemcpyHostToDevice);
+     }
+-    if (err == cudaSuccess) {
+-        err = cudaMemcpy(d_q, h_q, ikv_wht::H_Q * ikv_wht::D * sizeof(float),
+-                         cudaMemcpyHostToDevice);
++    if (err == hipSuccess) {
++        err = hipMemcpy(d_q, h_q, ikv_wht::H_Q * ikv_wht::D * sizeof(float),
++                        hipMemcpyHostToDevice);
+     }
+-    if (err != cudaSuccess) {
+-        std::fprintf(stderr, "ikv_wht: cuda setup failed: %s\n", cudaGetErrorString(err));
+-        if (d_sketch) cudaFree(d_sketch);
+-        if (d_q) cudaFree(d_q);
+-        if (d_scores) cudaFree(d_scores);
++    if (err != hipSuccess) {
++        std::fprintf(stderr, "ikv_wht: hip setup failed: %s\n", hipGetErrorString(err));
++        if (d_sketch) (void) hipFree(d_sketch);
++        if (d_q) (void) hipFree(d_q);
++        if (d_scores) (void) hipFree(d_scores);
+         return 2;
+     }
+ 
+-    cudaEvent_t start, stop;
+-    cudaEventCreate(&start);
+-    cudaEventCreate(&stop);
++    hipEvent_t start, stop;
++    (void) hipEventCreate(&start);
++    (void) hipEventCreate(&stop);
+     const int reps = iters > 0 ? iters : 1;
+     float best_ms = std::numeric_limits<float>::infinity();
+     for (int i = 0; i < reps; ++i) {
+-        cudaEventRecord(start);
++        (void) hipEventRecord(start, 0);
+         scan_pages_kernel<<<n_pages, kBlock>>>(d_sketch, d_q, d_scores, page_tokens);
+-        cudaEventRecord(stop);
+-        cudaEventSynchronize(stop);
++        (void) hipEventRecord(stop, 0);
++        (void) hipEventSynchronize(stop);
+         float ms = 0.0f;
+-        cudaEventElapsedTime(&ms, start, stop);
++        (void) hipEventElapsedTime(&ms, start, stop);
+         best_ms = std::min(best_ms, ms);
+     }
+-    err = cudaGetLastError();
+-    if (err == cudaSuccess) {
+-        err = cudaMemcpy(h_scores, d_scores, static_cast<std::size_t>(n_pages) * sizeof(float),
+-                         cudaMemcpyDeviceToHost);
++    err = hipGetLastError();
++    if (err == hipSuccess) {
++        err = hipMemcpy(h_scores, d_scores, static_cast<std::size_t>(n_pages) * sizeof(float),
++                        hipMemcpyDeviceToHost);
+     }
+-    cudaEventDestroy(start);
+-    cudaEventDestroy(stop);
+-    cudaFree(d_sketch);
+-    cudaFree(d_q);
+-    cudaFree(d_scores);
+-    if (err != cudaSuccess) {
+-        std::fprintf(stderr, "ikv_wht: cuda scan failed: %s\n", cudaGetErrorString(err));
++    (void) hipEventDestroy(start);
++    (void) hipEventDestroy(stop);
++    (void) hipFree(d_sketch);
++    (void) hipFree(d_q);
++    (void) hipFree(d_scores);
++    if (err != hipSuccess) {
++        std::fprintf(stderr, "ikv_wht: hip scan failed: %s\n", hipGetErrorString(err));
+         return 3;
+     }
+     if (out_ms != nullptr) {
+@@ -159,4 +152,3 @@ int ikv_wht_scan_pages_cuda(const std::uint8_t * h_sketch,
+     }
+     return 0;
+ }
+-

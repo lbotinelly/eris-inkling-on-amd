@@ -72,6 +72,7 @@ def render_markdown(results_dir: Path) -> str:
     all_docs = [json.loads(f.read_text(encoding="utf-8")) for f in files]
     runs = [d for d in all_docs if "tier1_parity" in d]
     cartridge_runs = [d for d in all_docs if d.get("meta", {}).get("kind") == "cartridge_slot_cache"]
+    hive_cart_runs = [d for d in all_docs if d.get("meta", {}).get("kind") == "hive_cartridges"]
 
     lines: list[str] = [
         "# Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)",
@@ -80,8 +81,8 @@ def render_markdown(results_dir: Path) -> str:
         "",
         "## Tier 2 — Throughput & Batch Scaling (`tok/s`)",
         "",
-        "| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `B=1 / B=4 / B=8` | Effective Decode |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Run ID | Backend | KV | `pp512` | `pp2048` | `pp4096` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `tg128 @ 32k` | `tg128 @ 64k` | `tg128 @ 128k` | `B=1 / B=4 / B=8` | Effective Decode |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
     for d in runs:
@@ -99,7 +100,7 @@ def render_markdown(results_dir: Path) -> str:
             pp512 = f"{float(t2['t2_engine_bench']['prefill_tok_s']):.2f} (p23)"
 
         lines.append(
-            "| `{run}` | `{be}` | `{kv}` | {pp512} | {pp2048} | {pp4096} | {tg0} | {tg4k} | {tg16k} | {tg32k} | {tg64k} | {batch} | {eff} |".format(
+            "| `{run}` | `{be}` | `{kv}` | {pp512} | {pp2048} | {pp4096} | {tg0} | {tg4k} | {tg16k} | {tg32k} | {tg64k} | {tg128k} | {batch} | {eff} |".format(
                 run=meta["run_id"],
                 be=meta["backend"],
                 kv=meta["kv_type"],
@@ -111,6 +112,7 @@ def render_markdown(results_dir: Path) -> str:
                 tg16k=_find_bench_row(t2a, 0, 128, 16384),
                 tg32k=_find_bench_row(t2a, 0, 128, 32768),
                 tg64k=_find_bench_row(t2a, 0, 128, 65536),
+                tg128k=_find_bench_row(t2a, 0, 128, 131072),
                 batch=batch_cell,
                 eff=_format_effective_decode(d),
             )
@@ -175,6 +177,64 @@ def render_markdown(results_dir: Path) -> str:
                         exact="YES" if c.get("exact_continuation_match") else "NO",
                         passes=pass_str,
                     )
+                )
+
+    if hive_cart_runs:
+        for d in hive_cart_runs:
+            wht = d.get("wht_kv4", {})
+            ps = wht.get("page_scan", {})
+            s256 = ps.get("256k", {})
+            s1m = ps.get("1m", {})
+            lines.extend(
+                [
+                    "",
+                    f"## `WHT-KV4` Codec, HIP Page Scan, `kv_arena` Swaps & 3.12M Pool (`{d['meta']['run_id']}`)",
+                    "",
+                    f"- **Global `WHT-KV4` footprint:** `{wht.get('global_passes', {}).get('kv_kib_per_token', 8.25):.2f} KiB/tok` | **Tiered-SWA:** `{wht.get('tiered_swa', {}).get('payload_mib', 26.25):.2f} MiB` (vs `160 MiB` FP16)",
+                    f"- **HIP 2-bit Page Scan (`gfx1100`, `cuda={s256.get('cuda')}`):** `256k = {float(s256.get('ms') or 0):.3f} ms`, `1M = {float(s1m.get('ms') or 0):.3f} ms` (needle rank `1` at `10/50/90%`)",
+                    "",
+                    "| Variant | Bytes/vec | Attn Cosine | Output Logit KL | Top-1 Match |",
+                    "|---|---:|---:|---:|---:|",
+                ]
+            )
+            for v in wht.get("variants", []):
+                lines.append(
+                    f"| `{v.get('name')}` | {v.get('bytes_per_vec')} | {float(v.get('attention_cosine') or 0):.5f} | {float(v.get('output_logit_kl') or 0):.5f} | `{v.get('top1_match')}` |"
+                )
+            swaps = d.get("kv_arena_swaps", [])
+            if swaps:
+                lines.extend(
+                    [
+                        "",
+                        "| Arena Swap Case | Tokens | Cold Prefill | DRAM Save | DRAM Load (`Speedup`) | NVMe Load | Exact Match | Needle |",
+                        "|---|---:|---:|---:|---:|---:|---:|---:|",
+                    ]
+                )
+                for s in swaps:
+                    if "error" in s:
+                        lines.append(f"| `{s.get('label')}` | — | — | — | ERROR | — | — | — |")
+                        continue
+                    nv_s = f"{float(s['nvme_load_ms']):.2f} ms" if s.get("nvme_load_ms") is not None else "—"
+                    lines.append(
+                        f"| `{s.get('label')}` | {s.get('n_tokens')} | {float(s.get('prefill_ms') or 0):.1f} ms | "
+                        f"{float(s.get('swap_save_dram_ms') or 0):.2f} ms | "
+                        f"{float(s.get('dram_load_ms') or 0):.2f} ms ({s.get('dram_speedup_vs_cold_prefill')}x) | "
+                        f"{nv_s} | `{s.get('greedy_exact_continuation')}` | `{s.get('needle_recalled')}` |"
+                    )
+            pool = d.get("two_tier_pool_3m", {})
+            if pool:
+                lines.extend(
+                    [
+                        "",
+                        f"- **3.12M Two-Tier Warm Pool (`{pool.get('unique_tokens', 0):,}` unique tokens):** "
+                        f"Tier-1 DRAM `{pool.get('tier1_mib')} MiB` ({pool.get('tier1_pages')} pages), "
+                        f"Tier-2 NVMe `{pool.get('tier2_mib')} MiB` ({pool.get('tier2_pages')} pages), "
+                        f"Dedup hits `{pool.get('dedup_hits')}`, "
+                        f"`240k DRAM swap = {pool.get('swap_240k_dram_ms')} ms`, "
+                        f"`100k NVMe swap = {pool.get('swap_100k_nvme_ms')} ms`, "
+                        f"`240k NVMe swap = {pool.get('swap_240k_nvme_ms')} ms`, "
+                        f"Reconstruction `{pool.get('needle_reconstruction_pct')}%`.",
+                    ]
                 )
 
     lines.extend(

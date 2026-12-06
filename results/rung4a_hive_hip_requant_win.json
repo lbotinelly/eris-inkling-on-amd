@@ -1,0 +1,427 @@
+{
+  "meta": {
+    "run_id": "rung4a_hive_hip_requant_131k_win",
+    "backend": "rocm",
+    "model_name": "Inkling-2-Mini-IQ4_NL-requant.gguf",
+    "model_size_bytes": 15477337632,
+    "model_sha256_head": "befe2610bdcc65dd",
+    "ctx_size": 135168,
+    "kv_type": "q4_0",
+    "flash_attn": "on",
+    "spec_type": null,
+    "spec_draft_model": null,
+    "spec_draft_n_max": null,
+    "timestamp_utc": "2026-12-06T08:45:22.585632+00:00"
+  },
+  "hardware": {
+    "os": "Microsoft Windows 11 Pro",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "ram_gib": 63.82,
+    "os_build": "26300",
+    "driver": "32.0.32029.2010",
+    "python": "3.14.7",
+    "llama_version": "built with Clang 22.0.0 for Windows AMD64",
+    "devices_output": "Available devices:\n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24410 MiB free)\n\nggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "prompt_count": 10,
+      "steps_per_prompt": 32,
+      "has_logprobs": true,
+      "vs_reference": {
+        "reference_file": "ref_hive_iq4nl_fp16kv.json",
+        "greedy_matches": 229,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.715625,
+        "kl_steps": 320,
+        "mean_kl": 6.767864269919872,
+        "max_kl": 27.631020991580847,
+        "step0_mean_kl": 0.2246461412694242,
+        "step0_max_kl": 0.7918622296591667,
+        "first_diverge_step_mean": 19.6
+      },
+      "samples": [
+        {
+          "id": "haiku_sea",
+          "tokens_predicted": 32,
+          "content_preview": "\nThe waves whisper secrets,\nSalt air kisses the shore\u2014\nA fleeting horizon.\n\nThat's a simple haiku capturing the mood"
+        },
+        {
+          "id": "python_quicksort",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a concise Python function `dedupe_preserve_order(items)` without external libraries. Need provide code. Need"
+        },
+        {
+          "id": "math_modular",
+          "tokens_predicted": 32,
+          "content_preview": " We need answer compute. Need compute carefully. 17*23 = 391? 17*20=340, +17*3=51 total "
+        },
+        {
+          "id": "json_extract",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants strict JSON extraction from a sentence. Need identify name, gpu, vram_gb. Sentence: \"Leo runs Inkling"
+        },
+        {
+          "id": "sql_window",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a SQL query using ROW_NUMBER() to pick the latest event per user_id from table events(user_id,"
+        },
+        {
+          "id": "systems_rocm",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"In two short sentences, explain why Wave32 matters for small-GEMV GPU kernels on RDNA3."
+        },
+        {
+          "id": "rust_enum",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants a tiny Rust enum `KvTier` with variants `Gpu`, `Dram`, `Nvme` and a `label(&"
+        },
+        {
+          "id": "logic_puzzle",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: Alice is taller than Bob. Carol is shorter than Bob. Who is shortest? Need answer one sentence. Need reason: Alice"
+        },
+        {
+          "id": "regex_semver",
+          "tokens_predicted": 32,
+          "content_preview": "The regex is:\n\n`^(0|[1-9][0-9]*)\\.(0|[1-9]"
+        },
+        {
+          "id": "kv_summary",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"Summarize in three bullet points why Zero-RoPE global attention allows cached KV blocks to be relocated across positions."
+        }
+      ]
+    },
+    "t1b_needle": {
+      "8k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-8K-1742",
+            "tokens_evaluated": 7351,
+            "passed": true,
+            "response_preview": "NEEDLE-8K-1742The user asks to extract exact verification passkey hidden inside operational log. The log contains an exp",
+            "prompt_ms": 4511.064,
+            "prompt_per_second": 1629.5490376549744,
+            "predicted_per_second": 61.92696226795066,
+            "wall_s": 6.582
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-8K-2742",
+            "tokens_evaluated": 7335,
+            "passed": true,
+            "response_preview": "NEEDLE-8K-2742The user asks to extract exact verification passkey hidden inside operational log. The log contains an exp",
+            "prompt_ms": 4501.09,
+            "prompt_per_second": 1629.6052733893346,
+            "predicted_per_second": 61.906043199694274,
+            "wall_s": 6.643
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-8K-3742",
+            "tokens_evaluated": 7338,
+            "passed": true,
+            "response_preview": "NEEDLE-8K-3742The user asks to extract exact verification passkey hidden inside operational log. The log contains an exp",
+            "prompt_ms": 4517.649,
+            "prompt_per_second": 1624.2961770602362,
+            "predicted_per_second": 61.21853813023159,
+            "wall_s": 6.696
+          }
+        ]
+      },
+      "32k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-32K-1742",
+            "tokens_evaluated": 28741,
+            "passed": true,
+            "response_preview": "NEEDLE-32K-1742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 18965.75,
+            "prompt_per_second": 1515.415947167921,
+            "predicted_per_second": 59.293012528566855,
+            "wall_s": 21.21
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-32K-2742",
+            "tokens_evaluated": 28770,
+            "passed": true,
+            "response_preview": "NEEDLE-32K-2742The user asks to extract exact verification passkey hidden inside operational log. There is an explicit l",
+            "prompt_ms": 18945.857,
+            "prompt_per_second": 1518.5377995833073,
+            "predicted_per_second": 59.54753252842574,
+            "wall_s": 21.266
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-32K-3742",
+            "tokens_evaluated": 28735,
+            "passed": true,
+            "response_preview": "NEEDLE-32K-3742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 18959.077,
+            "prompt_per_second": 1515.6328549116604,
+            "predicted_per_second": 59.241595623398844,
+            "wall_s": 21.313
+          }
+        ]
+      },
+      "64k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-64K-1742",
+            "tokens_evaluated": 57380,
+            "passed": true,
+            "response_preview": "NEEDLE-64K-1742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 42801.959,
+            "prompt_per_second": 1340.5928452947678,
+            "predicted_per_second": 56.113573873520004,
+            "wall_s": 45.239
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-64K-2742",
+            "tokens_evaluated": 57400,
+            "passed": true,
+            "response_preview": "NEEDLE-64K-2742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 42820.618,
+            "prompt_per_second": 1340.4757493224408,
+            "predicted_per_second": 56.55040734104437,
+            "wall_s": 45.463
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-64K-3742",
+            "tokens_evaluated": 57354,
+            "passed": true,
+            "response_preview": "NEEDLE-64K-3742The user asks to extract exact verification passkey hidden inside operational log. The log contains an ex",
+            "prompt_ms": 42747.417,
+            "prompt_per_second": 1341.6951017180756,
+            "predicted_per_second": 57.1456855007447,
+            "wall_s": 45.279
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": 1001,
+      "predicted_per_second": 64.40261008322041,
+      "word_count": 752,
+      "total_8grams": 745,
+      "exact_dup8": 0,
+      "near_dup8": 0,
+      "text_preview": "This essay will not write a 1,200-word description of isolated coastal keepers as a romanticized routine, but an analysis of their work as high-stakes, technical, and relational labor. The late nineteenth century turned lighthouse maintenan"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 2070.132138,
+        "stddev_ts": 16.51117,
+        "avg_ns": 247337733,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 65.359921,
+        "stddev_ts": 0.243171,
+        "avg_ns": 1958404800,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 1386.588628,
+        "stddev_ts": 0.0,
+        "avg_ns": 1477006200,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 4096,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 1921.130645,
+        "stddev_ts": 0.0,
+        "avg_ns": 2132077800,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 62.427011,
+        "stddev_ts": 0.0,
+        "avg_ns": 2050394500,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 16384,
+        "avg_ts": 61.481246,
+        "stddev_ts": 0.0,
+        "avg_ns": 2081935700,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 32768,
+        "avg_ts": 59.485265,
+        "stddev_ts": 0.0,
+        "avg_ns": 2151793400,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 65536,
+        "avg_ts": 56.098538,
+        "stddev_ts": 0.0,
+        "avg_ns": 2281699400,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 131072,
+        "avg_ts": 51.007715,
+        "stddev_ts": 0.0,
+        "avg_ns": 2509424300,
+        "type_k": "q4_0",
+        "type_v": "q4_0",
+        "flash_attn": 1
+      }
+    ],
+    "t2b_batched_bench": [
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 1,
+        "n_kv": 384,
+        "t_pp": 0.16428,
+        "speed_pp": 1558.315063,
+        "t_tg": 1.960433,
+        "speed_tg": 65.291695,
+        "t": 2.124713,
+        "speed": 180.730301
+      },
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 4,
+        "n_kv": 1536,
+        "t_pp": 0.503447,
+        "speed_pp": 2033.977783,
+        "t_tg": 2.46828,
+        "speed_tg": 207.431885,
+        "t": 2.971727,
+        "speed": 516.871155
+      },
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 8,
+        "n_kv": 3072,
+        "t_pp": 0.998834,
+        "speed_pp": 2050.390625,
+        "t_tg": 3.323614,
+        "speed_tg": 308.098358,
+        "t": 4.322448,
+        "speed": 710.708435
+      }
+    ],
+    "t2c_cold_prefill_ttft": {
+      "8k": {
+        "mean_prompt_ms": 4509.93,
+        "mean_prompt_tok_s": 1627.82
+      },
+      "32k": {
+        "mean_prompt_ms": 18956.89,
+        "mean_prompt_tok_s": 1516.53
+      },
+      "64k": {
+        "mean_prompt_ms": 42790.0,
+        "mean_prompt_tok_s": 1340.92
+      }
+    },
+    "t2_server_decode": {
+      "tokens_evaluated": 61,
+      "tokens_predicted": 256,
+      "prompt_per_second": 410.807607348742,
+      "predicted_per_second": 65.06615824906201,
+      "prompt_ms": 148.488,
+      "predicted_ms": 3919.088
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 3879.08,
+    "peak_dedicated_vram_mib": 21059.43,
+    "delta_vram_mib": 17180.35,
+    "min_free_vram_mib": 3500.57,
+    "baseline_shared_gpu_mem_mib": 511.25,
+    "peak_shared_gpu_mem_mib": 757.55,
+    "delta_shared_gpu_mem_mib": 246.3,
+    "peak_host_rss_mib": 19567.03,
+    "samples": 544
+  }
+}
