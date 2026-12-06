@@ -21,7 +21,7 @@ Every optimization rung must pass Tier 1 before throughput gains are accepted:
    - **Decode settings:** `n_predict = 32`, `temperature = 0.0`, `seed = 42`, `n_probs = 20`, `cache_prompt = false`.
    - **Metrics:**
      - `greedy_match_rate` (`matched_tokens / total_tokens`, e.g. `320/320` or reported per-token match against canonical Rung 0 ROCm FP16-KV reference).
-     - `mean_kl` and `max_kl` computed over the union of top-20 token logprobs per step (with `1e-12` epsilon floor and mass renormalization).
+     - `mean_kl` and `max_kl` computed over the union of top-20 token logprobs per step (with `1e-12` epsilon floor and mass renormalization), paired with prefix-locked `step0_mean_kl` so mid-sequence greedy drift does not skew fidelity checks ([`LL-14`](lessons-learned.md#ll-14-judge-quantization-fidelity-with-prefix-locked-step0_mean_kl)).
 2. **`T1b` — Multi-Depth Needle-in-a-Haystack Recall (Desktop-Safe `f16` vs. Part 2 Long Context)**
    - **Rung 0 (`f16` KV, `--ctx-size 20480`):** Because an active Windows desktop holds `~4.8 GiB` VRAM and `Inkling-2-Mini-Q4_K_M.gguf` takes `16.28 GiB`, `32k` `f16` KV overflows dedicated VRAM into Windows Shared GPU Memory over PCIe. Rung 0 therefore runs all-GPU without PCIe spill at `8k` & `16k` (5 depths: `0.10, 0.30, 0.50, 0.70, 0.90`) on ROCm, and `4k` (3 depths: `0.10, 0.50, 0.90`) on Vulkan. `32k+` sweeps unlock in Part 2 once `q4_0` / `WHT-KV4` KV quantization and GGUF re-quantization are enabled.
    - **Payload:** Deterministic synthetic paragraph haystack with a unique embedded passkey (`NEEDLE-<id>`), evaluated with `cache_prompt = false` and `temperature = 0.0`.
@@ -30,7 +30,7 @@ Every optimization rung must pass Tier 1 before throughput gains are accepted:
    - **Prompt:** Long-form creative/technical essay prompt, `n_predict = 1024`, `temperature = 1.0`, `seed = 42`, `cache_prompt = false`.
    - **Metrics:**
      - `exact_dup8`: repeated exact 8-word shingles.
-     - `near_dup8`: number of 8-word windows achieving Jaccard similarity $\ge 0.75$ with an earlier 8-word window (at least 8 words away), catching absorbing prose repetition loops caused by broken MoE renormalization or quantization drift.
+     - `near_dup8`: number of 8-word windows achieving Jaccard similarity $\ge 0.75$ with an earlier 8-word window (at least 8 words away), catching absorbing prose repetition loops caused by broken MoE renormalization, quantization drift, or unsafe KV drops ([`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping)).
 
 ---
 
@@ -40,7 +40,7 @@ Every optimization rung must pass Tier 1 before throughput gains are accepted:
    - Command flags: `-ngl 99 -fa 1 -ctk <kv> -ctv <kv> -o json`
    - Tests:
      - Core (`-r 3`): `-p 512 -n 128` (`pp512` and `tg128 @ d=0`).
-     - Extended (`-r 1 --no-warmup`): prefill (`2048,4096` on ROCm; `2048` on Vulkan) and decode depth (`tg128` at `d=4096, 16384` on ROCm; `d=4096` on Vulkan).
+     - Extended (`-r 1 --no-warmup`, see [`LL-04`](lessons-learned.md#ll-04-llama-bench-warmup-pass-doubles-long-context-probe-time)): prefill (`2048,4096` on ROCm; `2048` on Vulkan) and decode depth (`tg128` at `d=4096, 16384` on ROCm; `d=4096` on Vulkan; depths `>= 65,536` isolated per process per [`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench)).
 2. **`T2b` — Batch Scaling (`B = 1, 4, 8`)**
    - Via `llama-batched-bench`: `-ngl 99 -fa on -c 4096 -b 2048 -ub 512 -npp 256 -ntg 128 -npl 1,4,8 --output-format jsonl`
    - Exposes whether `B=1` decode on `gfx1100` is kernel-launch-latency bound (`B=8` aggregate tok/s $\gg B=1$) or memory-bandwidth bound.
@@ -56,7 +56,7 @@ During `T2a`, `T2b`, and the `llama-server` Tier 1 suite, a background sampler p
 - `peak_dedicated_vram_mib`: peak dedicated GPU memory observed on the RX 7900 XTX (`24,560 MiB` total reported by `llama.cpp`).
 - `delta_vram_mib`: increase over pre-run idle baseline.
 - `min_free_vram_mib`: `24560 - peak_dedicated_vram_mib` (desktop-safe target: `>= 2,048 MiB`).
-- `peak_shared_gpu_mem_mib` & `delta_shared_gpu_mem_mib`: detects silent spill from GDDR6 VRAM into shared system RAM over PCIe.
+- `peak_shared_gpu_mem_mib` & `delta_shared_gpu_mem_mib`: detects silent spill from GDDR6 VRAM into shared system RAM over PCIe (e.g., WDDM multi-depth fragmentation [`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench) or `-ub 1024` scratch spill [`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)).
 - `peak_host_rss_mib`: peak host process memory of the active inference process.
 
 ---

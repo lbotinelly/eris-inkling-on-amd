@@ -1,6 +1,6 @@
 # Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)
 
-Auto-generated from `results/*.json` by `python bench/render_results.py`.
+Auto-generated from `results/*.json` by `python bench/render_results.py`. For root causes behind spills, rejected ablations, and platform workarounds, see [`docs/lessons-learned.md`](lessons-learned.md).
 
 ## Visual Overview
 
@@ -87,6 +87,8 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`.
 
 ## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)
 
+*Root-cause note: see [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100) for Windows WDDM vs. Linux `gfx1031` behavior.*
+
 | Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |
 |---|---:|---:|---:|---:|---:|
 | Makdok `hipGraph` ON (`DISABLE_GRAPHS=0`) | 4170.97 | 105.05 | 100.17 | 98.26 | `103.16 / 266.32 / 365.04` |
@@ -98,16 +100,19 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`.
 
 ## Novel Optimization — Cross-Engine Makdok NVFP4 + Streaming Coda Re-Quantization
 
-- **Conversion:** `models\Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` -> `models\Inkling-2-Mini-h6-lbf16-requant.gguf` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K`).
+- **Conversion:** `models\Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` -> `models\Inkling-2-Mini-h6-lbf16-requant.gguf` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K` — see [`LL-11`](lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned) and [`LL-12`](lessons-learned.md#ll-12-gguf-schema-split-between-inkling2-and-inkling2_loop)).
 - **VRAM Reclaimed:** **`1078.97 MiB` (`1.054 GiB`)** (`15.31 GiB -> 14.26 GiB`) in `337.57 s` at a flat **`114.6 MiB` peak host RAM**.
 - **Zero-Spill Envelope Beyond 128k (`q8_0/q4_0` KV):** `160k` (`d=163840`): **71.51 tok/s**, `192k` (`d=196608`): `timeout_120s_spill`.
 
 ## Bonus Ablation 1A — Host-Mapped `token_embd.weight=CPU` & `256k` All-GPU Envelope
 
+- **Notes:** Includes `--no-warmup` ([`LL-04`](lessons-learned.md#ll-04-llama-bench-warmup-pass-doubles-long-context-probe-time)), `-ot token_embd.weight=CPU` ([`LL-05`](lessons-learned.md#ll-05-host-mapped-token_embd-cpu-offload-frees-362-mib-at-zero-speed-cost)), and keeping `-ub 512` at `256k` ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)).
 - **`token_embd` GPU vs CPU (`-ub 1024`):** GPU (`pp512=3893.27`, `tg128@0=103.64`, `16k=91.84`) vs CPU (`pp512=3933.48`, `tg128@0=102.9`, `16k=94.05`) — ~0% penalty while freeing ~362 MiB VRAM.
 - **Makdok Re-Quant + `token_embd=CPU` (`q8_0/q4_0` KV) All-GPU Envelope:** `176k`: **66.02 tok/s** (136.73s), `192k`: **59.66 tok/s** (163.78s), `208k`: **58.88 tok/s** (179.64s), `224k`: **56.04 tok/s** (203.5s), `240k`: **55.65 tok/s** (227.48s), `256k`: **54.95 tok/s** (243.51s).
 
 ## Bonus Ablation 1B — Unselective 10-SWA KV-Drop 4-Tier Gate (`INKLING2_SWA_DROP_N`)
+
+*Rejected via 4-tier gate: see [`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping) for full root cause.*
 
 | Arm | `tg128 @ 4k` | `tg128 @ 16k` | Greedy Match | `step0_mean_kl` | `8k` Needle | Prose `near_dup8` (`exact`) | Verdict |
 |---|---:|---:|---:|---:|---:|---:|---|

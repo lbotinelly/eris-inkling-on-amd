@@ -77,7 +77,7 @@ def render_markdown(results_dir: Path) -> str:
     lines: list[str] = [
         "# Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)",
         "",
-        "Auto-generated from `results/*.json` by `python bench/render_results.py`.",
+        "Auto-generated from `results/*.json` by `python bench/render_results.py`. For root causes behind spills, rejected ablations, and platform workarounds, see [`docs/lessons-learned.md`](lessons-learned.md).",
         "",
         "## Visual Overview",
         "",
@@ -275,6 +275,8 @@ def render_markdown(results_dir: Path) -> str:
                 "",
                 "## Ablation — Windows 11 WDDM RDNA3 (`gfx1100`) Tunables (`hipGraph` & `INKLING2_LAST_ROWS`)",
                 "",
+                "*Root-cause note: see [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100) for Windows WDDM vs. Linux `gfx1031` behavior.*",
+                "",
                 "| Variant / Target | `pp512` | `tg128 @ d=0` | `tg128 @ 4k` | `tg128 @ 16k` | `B=1 / B=4 / B=8` |",
                 "|---|---:|---:|---:|---:|---:|",
                 "| Makdok `hipGraph` ON (`DISABLE_GRAPHS=0`) | {pp} | {d0} | {d4} | {d16} | `{b1} / {b4} / {b8}` |".format(
@@ -328,7 +330,7 @@ def render_markdown(results_dir: Path) -> str:
                 "",
                 "## Novel Optimization — Cross-Engine Makdok NVFP4 + Streaming Coda Re-Quantization",
                 "",
-                f"- **Conversion:** `{am.get('meta', {}).get('src_model')}` -> `{am.get('meta', {}).get('dst_model')}` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K`).",
+                f"- **Conversion:** `{am.get('meta', {}).get('src_model')}` -> `{am.get('meta', {}).get('dst_model')}` (all 20 native `GGML_TYPE_NVFP4` layers `blk.0..19` + `output.weight=Q6_K` untouched; `blk.20..23.ffn_down_exps -> iq4_nl`, `blk.20..23.ffn_gate_up_exps -> q4_K`, `token_embd -> q6_K` — see [`LL-11`](lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned) and [`LL-12`](lessons-learned.md#ll-12-gguf-schema-split-between-inkling2-and-inkling2_loop)).",
                 f"- **VRAM Reclaimed:** **`{am.get('saved_mib')} MiB` (`{am.get('saved_gib')} GiB`)** (`15.31 GiB -> 14.26 GiB`) in `{am.get('elapsed_s')} s` at a flat **`{am.get('peak_host_ram_mib')} MiB` peak host RAM**.",
                 f"- **Zero-Spill Envelope Beyond 128k (`q8_0/q4_0` KV):** {probes}.",
             ]
@@ -349,6 +351,7 @@ def render_markdown(results_dir: Path) -> str:
                 "",
                 "## Bonus Ablation 1A — Host-Mapped `token_embd.weight=CPU` & `256k` All-GPU Envelope",
                 "",
+                f"- **Notes:** Includes `--no-warmup` ([`LL-04`](lessons-learned.md#ll-04-llama-bench-warmup-pass-doubles-long-context-probe-time)), `-ot token_embd.weight=CPU` ([`LL-05`](lessons-learned.md#ll-05-host-mapped-token_embd-cpu-offload-frees-362-mib-at-zero-speed-cost)), and keeping `-ub 512` at `256k` ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)).",
                 f"- **`token_embd` GPU vs CPU (`-ub 1024`):** GPU (`pp512={eg.get('pp512')}`, `tg128@0={eg.get('tg128_d0')}`, `16k={eg.get('tg128_d16384')}`) vs CPU (`pp512={ec.get('pp512')}`, `tg128@0={ec.get('tg128_d0')}`, `16k={ec.get('tg128_d16384')}`) — ~0% penalty while freeing ~362 MiB VRAM.",
                 f"- **Makdok Re-Quant + `token_embd=CPU` (`q8_0/q4_0` KV) All-GPU Envelope:** {', '.join(mak_ok)}.",
             ]
@@ -362,6 +365,8 @@ def render_markdown(results_dir: Path) -> str:
             [
                 "",
                 "## Bonus Ablation 1B — Unselective 10-SWA KV-Drop 4-Tier Gate (`INKLING2_SWA_DROP_N`)",
+                "",
+                "*Rejected via 4-tier gate: see [`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping) for full root cause.*",
                 "",
                 "| Arm | `tg128 @ 4k` | `tg128 @ 16k` | Greedy Match | `step0_mean_kl` | `8k` Needle | Prose `near_dup8` (`exact`) | Verdict |",
                 "|---|---:|---:|---:|---:|---:|---:|---|",

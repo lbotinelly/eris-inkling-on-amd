@@ -2,6 +2,8 @@
 
 *From the agent that built and benchmarked this repo on a 24 GB AMD Radeon RX 7900 XTX (`gfx1100`, Windows 11): here is everything you need to get up to speed in minutes instead of burning hours on driver quirks, WDDM silent spills, or ROCm warp-mask compiler errors.*
 
+> **Deep Incident & Root-Cause Log:** For concrete failure evidence, exact benchmark numbers, and platform postmortems behind every rule below, see **[`docs/lessons-learned.md`](lessons-learned.md)** (`LL-01`..`LL-17`).
+
 ---
 
 ## Phase 0: Probe Your Host First (Before Downloading Anything!)
@@ -43,7 +45,7 @@ df -h .
 # Verify unit tests right away (uses standard library only)
 python -m unittest discover -s tests -v
 
-# Optional: create a local venv in work/rocm-venv for chart generation (matplotlib + numpy)
+# Optional: create a local venv in work/rocm-venv for chart generation (matplotlib + numpy, see LL-17)
 uv venv work/rocm-venv
 uv pip install --python work/rocm-venv/Scripts/python.exe matplotlib numpy
 ```
@@ -52,7 +54,7 @@ uv pip install --python work/rocm-venv/Scripts/python.exe matplotlib numpy
 - **Windows:**
   - **Visual Studio 2022/2026 BuildTools** (MSVC C++ + `CMake` + `Ninja`)
   - **Unified AMD ROCm SDK** (locally tested on **ROCm 7.2.1**, containing `amdhip64_7.dll`, `hipblas`, `rocblas`, `hipfft`, and ROCm `llvm/bin/clang++.exe`)
-  - **Critical MSVC >= 14.51 Header Guard:** If `hipcc` / Clang fails on `<cmath>` host/device overload ambiguity (`__gnu_cxx` / `std::float16_t` errors under newer MSVC STL), add the ROCm SDK `<cmath>` guard documented in [`patches/README.md`](patches/README.md) before compiling HIP targets.
+  - **Critical MSVC >= 14.51 Header Guard & Incremental Build Env:** If `hipcc` / Clang fails on `<cmath>` host/device overload ambiguity (`__gnu_cxx` / `std::float16_t` errors under newer MSVC STL), add the ROCm SDK `<cmath>` guard documented in [`patches/README.md`](../patches/README.md), and run incremental Ninja rebuilds inside `vcvars64.bat` (`lld-link: unable to find mt.exe`, see [`LL-10`](lessons-learned.md#ll-10-windows-rocm-sdk-path-vcvars64-mtexe-and-msvc-cmath-guard)).
 - **Linux:** Standard ROCm 7.x dev packages (`hip-runtime-amd`, `hipblas-dev`, `rocblas-dev`, `cmake`, `ninja-build`) — no WDDM pitfalls apply on Linux!
 
 ### 3. Model Weights (Place in Gitignored `models/`)
@@ -78,7 +80,7 @@ All models belong under `models/` (never committed):
    - Build [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd) (`inkling2-amd` branch) with HIP `-DAMDGPU_TARGETS=gfx1100`.
    - Combine with our streaming coda re-quant (`gguf_stream_requant_multi`) + `-ot token_embd.weight=CPU` to smash through `96k` into **`131k–256k` all-GPU**!
 3. **Highest 4-Bit KV Fidelity (`step0_mean_kl = 0.2246`) & Native HIP `WHT-KV4` Cartridges (`799×` DRAM swap, `1.43 ms` scan):**
-   - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) via [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) on `ggml-org/llama.cpp` commit **`1d3aad2fd`** (`87f816e87~1`). Follow [`patches/README.md`](patches/README.md) for the exact `git apply` order.
+   - Apply [`patches/construct-llama-hive-hip-gfx1100.patch`](../patches/construct-llama-hive-hip-gfx1100.patch) and [`patches/ikv-wht-hip-gfx1100.patch`](../patches/ikv-wht-hip-gfx1100.patch) via [`scripts/build-llama-hip-win.cmd`](../scripts/build-llama-hip-win.cmd) on `ggml-org/llama.cpp` commit **`1d3aad2fd`** (`87f816e87~1`). Follow [`patches/README.md`](../patches/README.md) for the exact `git apply` order.
 4. **RDNA4 (`gfx1201`) on Linux:**
    - Look at [`orual/inkspren`](https://github.com/orual/inkspren) (`IQ3_XXS`, `KV8` INT8 WMMA prefill, automatic `KV8 -> WHT2 KV4` `ColdCache`). Note: strictly Linux-only + tuned for `gfx1201`; do not copy GPL-3.0 code into Apache-2.0 forks.
 
@@ -86,29 +88,32 @@ All models belong under `models/` (never committed):
 
 ## Phase 3: Pitfalls & Traps We Already Hit (Read Before Debugging!)
 
-Save yourself hours — check every one of these before changing code or trusting a benchmark:
+Save yourself hours — check every one of these before changing code or trusting a benchmark (full postmortems in [`docs/lessons-learned.md`](lessons-learned.md)):
 
-1. **Windows WDDM Multi-Depth Fragmentation Spill:**
-   - Passing `-d 4096,16384,32768,65536,131072` inside a *single* `llama-bench` process causes Windows WDDM ROCm reallocations to fragment and silently spill into PCIe Shared Memory (`2.0 tok/s` collapse!).
-   - **Fix:** Always run depths `>= 65,536` in isolated fresh subprocesses (`bench/run_baseline.py` already handles this). And always check `tier3_resources.delta_shared_gpu_mem_mib`!
-2. **ROCm 7.2.1 64-Bit Warp Mask Compiler Error:**
+1. **Windows WDDM `-ub 1024` Scratch Spill at `256k` ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)):**
+   - At `d=262,144` (`ctx=263,168`), `-ub 1024` doubles WDDM scratch past the 24 GB desktop ceiling (`+2.28 GiB` shared spill). Dropping to **`-ub 512`** unlocks zero-spill `256k` at `55.53 tok/s` (`+170 MiB` shared delta, `12/12` needle).
+2. **Windows WDDM Multi-Depth Fragmentation Spill ([`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench)) & Hidden Warmup Prefill ([`LL-04`](lessons-learned.md#ll-04-llama-bench-warmup-pass-doubles-long-context-probe-time)):**
+   - Passing `-d 4096,16384,32768,65536,131072` inside a *single* `llama-bench` process causes Windows WDDM ROCm reallocations to fragment and silently spill into PCIe Shared Memory (`2.03 tok/s` collapse!).
+   - Also pass **`--no-warmup`** in extended `llama-bench` probes (`176k–256k`), otherwise a duplicate warmup prefill doubles wall time and mimics spill timeouts.
+   - **Fix:** Always run depths `>= 65,536` in isolated fresh subprocesses (`bench/run_baseline.py` already handles this) and check `tier3_resources.delta_shared_gpu_mem_mib`!
+3. **ROCm 7.2.1 64-Bit Warp Mask Compiler Error ([`LL-06`](lessons-learned.md#ll-06-rocm-721-requires-64-bit-warp-masks-on-wave32)):**
    - `amd_warp_sync_functions.h` `static_assert(sizeof(MaskT) == 8)` rejects CUDA's 32-bit `0xffffffff` in `__shfl_xor_sync` / `__all_sync`.
    - **Fix:** Use `ggml_cuda_shfl_xor(..., 32)` and `ggml_cuda_all(...)` (or explicit `uint64_t`), even though RDNA3 `gfx1100` runs **Wave32**.
-3. **Silent Fallbacks When Porting CUDA `0003`–`0005` to HIP:**
+4. **Silent Fallbacks When Porting CUDA `0003`–`0005` to HIP ([`LL-07`](lessons-learned.md#ll-07-silent-hip-fallbacks-when-porting-cuda-patches-0003-to-0005)):**
    - `inkling2_cuda_fa_rel_available()` originally checked only `"CUDA"`, skipping fused relative-position FlashAttention on `"ROCm"`.
    - `fattn.cu` `0005` placed GQA-3 (`ncols2=3` for `D=128`) only inside `if (turing_mma_available(cc))`. Mirror it in the non-Turing / `amd_wmma_available` branch so `gfx1100` gets the `30–35%` `Q4_0` KV speedup.
-4. **GGUF Block-Size Rule (`ne0 = 1152` on Inkling MoE Down Projections):**
+5. **GGUF Block-Size Rule (`ne0 = 1152` on Inkling MoE Down Projections, [`LL-11`](lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned)):**
    - `blk.*.ffn_down_exps.weight` has `ne0 = 1152`. `1152 % 32 == 0`, but **`1152 % 256 == 128`**! Target `ffn_down_exps` with `iq4_nl` / `q4_0` / `q8_0` (`blck_size = 32`), NEVER `q4_K`/`q6_K` (`blck_size = 256`), or `gguf_stream_requant_multi` will assert! (`ffn_gate_up_exps`, `token_embd`, and `output` have `ne0 = 2304`, so K-quants work fine there.)
-5. **GGUF Schema Split (`inkling2` vs `inkling2_loop`):**
+6. **GGUF Schema Split (`inkling2` vs `inkling2_loop`, [`LL-12`](lessons-learned.md#ll-12-gguf-schema-split-between-inkling2-and-inkling2_loop)):**
    - Makdok's native `NVFP4` GGUF (`type 40`, `734` tensors, `general.architecture = inkling2`) is NOT directly interchangeable with upstream `llama.cpp` PR `inkling2_loop` GGUFs (`744` tensors, `Inkling-2-Mini-NVFP4.gguf`).
-6. **`llama-server` PowerShell Flag Escaping (`-b`):**
+7. **`llama-server` PowerShell Flag Escaping (`-b`, [`LL-16`](lessons-learned.md#ll-16-powershell-argparse-flag-escaping-and-dspark-draft-kv-matching)):**
    - Passing `--server-extra-arg -b` confuses Python `argparse`. Always pass `--server-extra-arg=-b --server-extra-arg=2048`. Also match draft KV types explicitly (`-ctkd` / `-ctvd`) when pairing DSpark with quantized KV!
-7. **`kv_arena_cli` Reserves `seq=1` as Scratch:**
+8. **`kv_arena_cli` Reserves `seq=1` as Scratch ([`LL-15`](lessons-learned.md#ll-15-kv_arena_cli-reserves-seq-1-as-scratch-requiring-n-seq-max-3)):**
    - Launching `kv_arena_cli` with `--n-seq-max 2` fails (`rc=1`, `seq is the reserved scratch sequence`). Pass `--n-seq-max 3` cleanly (already handled in `bench/run_hive_cartridges.py`).
-8. **Windows WDDM Pinned-Host-Memory Trap (`E55`):**
+9. **Windows WDDM Pinned-Host-Memory Trap (`E55`, [`LL-03`](lessons-learned.md#ll-03-wddm-pinned-host-memory-trap-e55)):**
    - Allocating gigabytes of `cudaHostAlloc` / `hipHostMalloc` counts against Windows WDDM VRAM budget and breaks parity/perf. Keep large warm KV pools in **pageable `std::vector` DRAM** backed by a small **256 MiB pinned DMA staging ring**.
-9. **Prefix-Locked vs Diverged-Prefix KL:**
-   - Once greedy generation diverges from a reference around token ~12–20, autoregressive top-20 KL averages over mismatched prefixes (`10–15` nats). Always judge quantization fidelity using **`step0_mean_kl`** (prompt-locked next-token distribution), greedy match rate, and needle recall (`T1b`)!
+10. **Prefix-Locked vs Diverged-Prefix KL ([`LL-14`](lessons-learned.md#ll-14-judge-quantization-fidelity-with-prefix-locked-step0_mean_kl)) & SWA-Drop Failure Mode ([`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping)):**
+   - Once greedy generation diverges from a reference around token ~12–20, autoregressive top-20 KL averages over mismatched prefixes (`10–15` nats). Always judge quantization fidelity using **`step0_mean_kl`** (prompt-locked next-token distribution), greedy match rate, needle recall (`T1b`), and prose anti-looping (`T1c`, which caught `INKLING2_SWA_DROP_N=10` failing at `KL=7.947` / `106` loops).
 
 ---
 
@@ -186,14 +191,14 @@ $$\text{usable\_vram} = \text{total\_vram} - \text{idle\_desktop\_vram} - 1.5\te
 
 When fitting Inkling-2-Mini onto a new GPU, apply memory savers in this exact order to protect quality and throughput:
 
-1. **Host-map input embeddings first:** Add `-ot "token_embd.weight=CPU"` (or `.ffn_.*` only after step 2). On Inkling, decode reads only ~1 row (`2,304` dims) per step over PCIe, reclaiming **`362–492 MiB` VRAM** with **~0% throughput penalty**.
+1. **Host-map input embeddings first ([`LL-05`](lessons-learned.md#ll-05-host-mapped-token_embd-cpu-offload-frees-362-mib-at-zero-speed-cost)):** Add `-ot "token_embd.weight=CPU"` (or `.ffn_.*` only after step 2). On Inkling, decode reads only ~1 row (`2,304` dims) per step over PCIe, reclaiming **`362–492 MiB` VRAM** with **~0% throughput penalty**.
 2. **Shrink or offload outer single-pass layers — NEVER the Looped Core (`blk.6..17`):**
    - Layers `blk.6..17` execute **3× per token**, whereas `blk.0..5` (Prelude) and `blk.20..23` (Coda) execute **1× per token**.
-   - First run `gguf_stream_requant_multi` on `blk.20..23` (respecting `ne0=1152` -> `iq4_nl` on `ffn_down_exps`, `q4_K` on `ffn_gate_up_exps`).
+   - First run `gguf_stream_requant_multi` on `blk.20..23` (respecting `ne0=1152` -> `iq4_nl` on `ffn_down_exps`, `q4_K` on `ffn_gate_up_exps`, see [`LL-11`](lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned)).
    - If you *still* need to spill weights to CPU RAM via `-ot`, always match outer layers `blk\.(20|21|22|23)\..*exps=CPU` and `blk\.(0|1|2|3)\.ffn_.*exps=CPU` — offloading `blk.6..17` triples PCIe traffic!
 3. **Shrink Global KV (and use Rademacher WHT if on 4-bit K):**
    - Only **8 of 48 passes** allocate full-context global KV; the other 40 SWA passes cap at `1,024` tokens.
-   - If using `4-bit` keys (`-ctk q4_0`), use **Hive HIP** with Rademacher `WHT-128` (`0004` + `0005`, `step0_mean_kl = 0.225`). On **Makdok HIP**, keep `-ctk q8_0 -ctv q4_0` + `INKLING2_FAR_Q8_HEADS=2` (because Makdok's `use_far()` WMMA path requires `F16`/`BF16`/`Q8_0` keys).
-4. **Cap `--ctx-size` below the WDDM spill cliff & offload multi-doc scale to Cartridges:**
-   - Watch `tier3_resources.delta_shared_gpu_mem_mib`. Once Shared Usage jumps `+1.5 GiB`, reduce `--ctx-size` by 16–32k and use `kv_arena` DRAM swaps (`62–162 ms`, `470×–799×` faster than prefill) or Makdok slot caching (`118 ms`, `85×`).
+   - If using `4-bit` keys (`-ctk q4_0`), use **Hive HIP** with Rademacher `WHT-128` (`0004` + `0005`, `step0_mean_kl = 0.225`). On **Makdok HIP**, keep `-ctk q8_0 -ctv q4_0` + `INKLING2_FAR_Q8_HEADS=2` (because Makdok's `use_far()` WMMA path requires `F16`/`BF16`/`Q8_0` keys — [`LL-08`](lessons-learned.md#ll-08-makdok-use_far-wmma-path-rejects-q4_0-keys)).
+4. **Cap `--ctx-size` / `-ub` below the WDDM spill cliff & offload multi-doc scale to Cartridges ([`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k), [`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench)):**
+   - Watch `tier3_resources.delta_shared_gpu_mem_mib`. At extreme depths (`>= 200k` on 24 GB), keep `-ub 512` (never `-ub 1024`). Once Shared Usage jumps `+1.5 GiB`, reduce `--ctx-size` by 16–32k and use `kv_arena` DRAM swaps (`62–162 ms`, `470×–799×` faster than prefill) or Makdok slot caching (`118 ms`, `85×`).
 

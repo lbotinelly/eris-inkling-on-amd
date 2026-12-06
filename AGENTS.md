@@ -19,20 +19,21 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
   - [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) — Windows ROCm + Clang + Ninja build helper.
 - **Specs, Results & Community Research:**
   - [`docs/getting-started.md`](docs/getting-started.md) — **Read this first** before installing, building, or running benchmarks (includes the **Addendum for Other AMD GPU Architectures & VRAM Tiers**).
+  - [`docs/lessons-learned.md`](docs/lessons-learned.md) — **Canonical incident & root-cause log (`LL-01`..`LL-17`)** documenting every WDDM spill trap, HIP porting fix, GGUF constraint, and rejected optimization.
   - [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
 
 ---
 
 ## Non-Negotiable Agent Rules
 
-1. **Probe the host before assuming paths, VRAM, or ISA:** Desktop Windows holds `~3.8–5.1 GiB` of your 24 GB VRAM (`gfx1100`), leaving `~19–20.5 GiB` usable. Check `Get-CimInstance` / `rocm-smi` and free disk (`>= 60 GiB` recommended) before downloading GGUFs.
-2. **Prepend unified ROCm SDK DLLs on Windows:** Whenever invoking any HIP binary (`llama-bench.exe`, `llama-server.exe`, `gguf_stream_requant_multi.exe`, `ikv_wht_cli.exe`, `kv_arena_cli.exe`), prepend your ROCm SDK `bin/` directory (locally `work/rocm-sdk/bin`) to `PATH`.
+1. **Probe the host before assuming paths, VRAM, or ISA:** Desktop Windows holds `~3.8–5.1 GiB` of your 24 GB VRAM (`gfx1100`), leaving `~19–20.5 GiB` usable ([`LL-01`](docs/lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)). Check `Get-CimInstance` / `rocm-smi` and free disk (`>= 60 GiB` recommended) before downloading GGUFs.
+2. **Prepend unified ROCm SDK DLLs on Windows:** Whenever invoking any HIP binary (`llama-bench.exe`, `llama-server.exe`, `gguf_stream_requant_multi.exe`, `ikv_wht_cli.exe`, `kv_arena_cli.exe`), prepend your ROCm SDK `bin/` directory (locally `work/rocm-sdk/bin`) to `PATH` ([`LL-10`](docs/lessons-learned.md#ll-10-windows-rocm-sdk-path-vcvars64-mtexe-and-msvc-cmath-guard)).
 3. **Never commit binaries, weights, or scratch directories:** `models/`, `tools/bin/`, `work/`, `*.gguf`, `*.safetensors`, and `.ikv`/pool scratch files are gitignored. Never copy `work/ikv-pool` into tracked folders, and always clean temporary GPU processes before committing.
 4. **Strict License Boundary (`Apache-2.0/MIT` vs `GPL-3.0`):** Keep all tracked code (`bench/`, `patches/`, `scripts/`, `tests/`) Apache-2.0/MIT compatible. Never copy or vendor GPL-3.0 code from `Eriskii/erisinky`, `Eriskii/inkling-ikv`, or `orual/inkspren` — invoke GPL engines only as external black-box binaries if comparing baselines.
-5. **No Unverified Speed Claims — Always Pass the 4-Tier Gate:** Never publish a throughput win without checked `T1a` parity (`step0_mean_kl` against a prefix-locked FP16-KV reference), `T1b` needle recall, `T1c` prose anti-looping (`exact_dup8 == 0`, `near_dup8 == 0`), and `T3` zero shared-memory spill (`delta_shared_gpu_mem_mib` low). Also remember **Windows WDDM isolates long-context runs cleanly only when depths `>= 65,536` run in fresh subprocesses** (`bench/run_baseline.py` handles this automatically).
+5. **No Unverified Speed Claims — Always Pass the 4-Tier Gate:** Never publish a throughput win without checked `T1a` parity (`step0_mean_kl` against a prefix-locked FP16-KV reference, [`LL-14`](docs/lessons-learned.md#ll-14-judge-quantization-fidelity-with-prefix-locked-step0_mean_kl)), `T1b` needle recall, `T1c` prose anti-looping (`exact_dup8 == 0`, `near_dup8 == 0`, [`LL-13`](docs/lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping)), and `T3` zero shared-memory spill (`delta_shared_gpu_mem_mib` low). Also remember **Windows WDDM isolates long-context runs cleanly only when depths `>= 65,536` run in fresh subprocesses** ([`LL-02`](docs/lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench), handled automatically by `bench/run_baseline.py`).
 6. **Follow GGUF schema & block-alignment constraints:**
-   - Makdok's `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`inkling2`, 734 tensors) uses native `NVFP4` (`type 40`) on `blk.0..19` and is **not** interchangeable with upstream `inkling2_loop` (744 tensors) GGUFs.
-   - `blk.*.ffn_down_exps.weight` has `ne0 = 1152` (divisible by `32`, **not** `256`) -> re-quantize `ffn_down_exps` with `iq4_nl`/`q4_0`, never `q4_K`/`q6_K`!
+   - Makdok's `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` (`inkling2`, 734 tensors) uses native `NVFP4` (`type 40`) on `blk.0..19` and is **not** interchangeable with upstream `inkling2_loop` (744 tensors) GGUFs ([`LL-12`](docs/lessons-learned.md#ll-12-gguf-schema-split-between-inkling2-and-inkling2_loop)).
+   - `blk.*.ffn_down_exps.weight` has `ne0 = 1152` (divisible by `32`, **not** `256`) -> re-quantize `ffn_down_exps` with `iq4_nl`/`q4_0`, never `q4_K`/`q6_K` ([`LL-11`](docs/lessons-learned.md#ll-11-ffn_down_exps-ne0-1152-is-32-aligned-not-256-aligned))!
 
 ---
 

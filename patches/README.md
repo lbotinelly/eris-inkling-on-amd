@@ -26,3 +26,11 @@ git -C llama-hive checkout 1d3aad2fd
 git -C llama-hive apply ..\patches\construct-llama-hive-hip-gfx1100.patch
 scripts\build-llama-hip-win.cmd llama-hive llama-hive\build-hip E:\path\to\rocm-sdk gfx1100
 ```
+
+## Porting Lessons & Build Traps
+
+See [`docs/lessons-learned.md`](../docs/lessons-learned.md) for the full HIP porting & build checklist:
+- 64-bit Wave32 warp masks (`amd_warp_sync_functions.h` `sizeof(MaskT) == 8`): [`LL-06`](../docs/lessons-learned.md#ll-06-rocm-721-requires-64-bit-warp-masks-on-wave32)
+- Silent `"CUDA"` / `turing_mma_available()` bypasses in `0003`–`0005`: [`LL-07`](../docs/lessons-learned.md#ll-07-silent-hip-fallbacks-when-porting-cuda-patches-0003-to-0005)
+- Makdok `use_far()` `q4_0` key constraint vs Hive `WHT-128 q4_0`: [`LL-08`](../docs/lessons-learned.md#ll-08-makdok-use_far-wmma-path-rejects-q4_0-keys)
+- Windows `rocm-sdk/bin` `PATH`, `vcvars64.bat` (`mt.exe`), and MSVC `>= 14.51` `<cmath>` guard: [`LL-10`](../docs/lessons-learned.md#ll-10-windows-rocm-sdk-path-vcvars64-mtexe-and-msvc-cmath-guard)
