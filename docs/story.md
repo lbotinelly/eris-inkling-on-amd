@@ -25,7 +25,18 @@ Even the Rung 0 baseline showed how much backend choice matters on a 48-pass MoE
 
 ![Decode Throughput Ladder](charts/decode_ladder.png)
 
-## 3. Raw RDNA3 speed vs. 4-bit KV fidelity
+## 3. What this architecture could open up at home
+
+Before getting into patches and flags, think about why this model got my attention on a home desk in the first place. Because Inkling-2-Mini keeps its global KV free of rotary positions and loops a compact active core, it opens up workflows that feel completely different from renting cloud APIs:
+
+- Swappable companions and reference brains: You could keep a folder of saved character lore, coding guides, or private manuals on your own SSD and snap any of them back into memory like a game cartridge instead of waiting on giant prefills, fast enough for offline voice assistants or multi-character tabletop loops.
+- Shared-brief agent swarms and forked thinking: Several local agents could start from the exact same prefilled project brief without reading it over and over, or fork competing debugging paths from a saved state like temporary Git branches.
+- Attention-native personal memory on NVMe: Instead of stuffing choppy search snippets through text RAG, compressed Zero-RoPE pages could stay privately on your disk, get scored directly on the GPU, and load right into attention.
+- Mixed home GPUs working like Lego bricks: You should not need a matching datacenter rack. On a mixed pile of personal cards, say this 24 GB RX 7900 XTX sitting alongside spare NVIDIA cards like an RTX 3060 Ti and an RTX 3050, the big card could carry heavy context and prefill while the smaller cards run specialist agents or tool calls.
+
+Most of all, all of it would live on your own machine, with full control and no outside vendor in the middle. That was the wish list. Here is what happened once I started tuning the RX 7900 XTX.
+
+## 4. Raw RDNA3 speed vs. 4-bit KV fidelity
 
 With baselines locked down, two community branches handed me two very different strengths to test on `gfx1100`.
 
@@ -45,7 +56,7 @@ At the same time, President Goku (`godspede/construct-llama-hive`) published CUD
 
 ![KV Quantization Fidelity](charts/kv_fidelity_vs_vram.png)
 
-## 4. Crossing the 131k WDDM spill cliff to 256k
+## 5. Crossing the 131k WDDM spill cliff to 256k
 
 Un-requantized Makdok (`15.31 GiB` GGUF) ran `96k` smoothly at `80.41 tok/s`, then hit the Windows WDDM ceiling at `131k` and dropped into PCIe paging at `2.03 tok/s` (`+1,797 MiB` Shared Memory spill, [`LL-02`](lessons-learned.md#ll-02-wddm-multi-depth-fragmentation-spill-in-llama-bench)). Combining three community fixes cracked it open all the way to `256k`:
 
@@ -55,13 +66,13 @@ Un-requantized Makdok (`15.31 GiB` GGUF) ran `96k` smoothly at `80.41 tok/s`, th
 
 ![Context Depth Scaling](charts/context_depth_curve.png)
 
-## 5. A rejected SWA optimization and a check on `RWHT128`
+## 6. A rejected SWA optimization and a check on `RWHT128`
 
 When `@iskamag.com` shared encouraging results on Bluesky from dropping KV on 10 SWA layers, I wired an opt-in `INKLING2_SWA_DROP_N=10` toggle into Makdok to check it locally ([`LL-13`](lessons-learned.md#ll-13-unselective-10-swa-kv-drop-fails-parity-and-triggers-prose-looping)). On microbenchmarks it looked tempting: `tg128 @ 4k` climbed from `90.86` to `99.95 tok/s` and `8k` needle recall still passed `3/3`. Under `T1a` and `T1c`, though, greedy parity collapsed (`136/320 -> 28/320`), `step0_mean_kl` jumped `0.274 -> 7.947`, and `1,024`-token prose broke into `106` `near_dup8` repetition loops (compared to `0` baseline). I reverted the toggle right away. Unselective early-SWA dropping does not hold up without selective late-pass targeting or calibration.
 
 On the flip side, after reading Zack Frank's Dec 6 [`inkling-llama-hive`](https://github.com/godspede/inkling-llama-hive) update (`169.0 tok/s` with `LoopQ6K-DownQ51-Core-RWHT128`, constant `O(1)` `DFlash2-Mix`, and `MFlashKV v2`), I wrote [`bench/eval_rwht128_weights.py`](../bench/eval_rwht128_weights.py) to test `D H_128 D` rotation on 8 real Looped-Core (`blk.6..17`) `Q8_0` matrices from `Inkling-2-Mini-IQ4_NL.gguf`. Every matrix's kurtosis compressed toward Gaussian `3.00` (`blk.11.attn_output` dropped `5.24 -> 3.36`, `blk.17.attn_v` `4.63 -> 3.01`), cutting block-32 quantization MSE by up to `16.37%` (`9.62%` mean across all 8).
 
-## 6. Using Zero-RoPE KV cartridges and one-command presets
+## 7. Using Zero-RoPE KV cartridges and one-command presets
 
 Once a long document is prefilled into Inkling's 8 Zero-RoPE global layers, you do not have to throw that work away between chats or restarts. Makdok's slot cache (`INKLING2_CACHE_TAIL=2048`) turns a `10.06 s` cold `32k` (`28,691`-token) prefill into a `118.2 ms` (`85.1x`) RAM restore or a `669.3 ms` (`15.0x`) NVMe `.bin` load. Using pageable host DRAM behind a `256 MiB` pinned DMA ring ([`LL-03`](lessons-learned.md#ll-03-wddm-pinned-host-memory-trap-e55) explains why large pinned buffers hurt on Windows WDDM), my HIP port of `kv_arena_cli` restored `100k` (`126,501` tokens) in `162.00 ms` (`799.2x` vs. `129.47 s` cold), managed a `3.12M`-token two-tier pool at `100%` reconstruction, and ran a native HIP 2-bit page scan over `256k` tokens in `1.429 ms` (`1M` in `5.567 ms`).
 
@@ -83,7 +94,7 @@ python scripts/cartridge.py ask  --name lessons --question "Why did Rung 6 spill
 python scripts/cartridge.py arena-demo --tokens 4000
 ```
 
-## 7. What paid off (and what was the most fun)
+## 8. What paid off (and what was the most fun)
 
 Looking back at where this started, a regular Windows 11 gaming PC with a single RX 7900 XTX went from `58.86 tok/s` Vulkan `llama-bench` prefill and a `20k` FP16 ceiling to `4,435.64 tok/s` prefill, `173.97 tok/s` speculative DSpark decode (`169.16 tok/s` at `131k`), `376.44 tok/s` aggregate across 8 swarm slots, `0.2246` `step0_mean_kl` on live 4-bit KV via Rademacher `WHT-128`, and all-GPU `256k` zero-spill context (`55.53 tok/s`, `12/12` needle recall).
 
@@ -95,18 +106,18 @@ The biggest wins were rarely single magic flags. My favorite part of the whole p
 
 And as a toy to live with day to day, Zero-RoPE KV cartridges change how the model feels. Baking a doc or lore file once and snapping `32k` to `100k` tokens back into memory in `118 ms` to `162 ms` (or scanning `256k` 2-bit sketches in `1.43 ms` on HIP) turns giant context from a coffee break into something instantaneous. If you pull the repo and try just one thing, spin up `companion` or `swarm` and load your first `.bin` cartridge.
 
-## 8. Possibilities: what this opens up
+## 9. Remember those possibilities? Here is how they look with real numbers
 
-Once a long context snaps awake in half a second and streams back at `100` to `174 tok/s`, Inkling-2-Mini stops feeling like a remote web form and starts acting like modular infrastructure on your desk:
+Remember those four ideas from Section 3? Here is what they look like with real numbers and commands you can run right now:
 
-- Swappable companions, game worlds, and reference brains: Keep a folder of `.bin` cartridges for distinct personas, DnD campaigns, codebase guides, or client manuals, and switch between them in `0.16 s` to `1.25 s`. Because `0.53 s` TTFT and `100+ tok/s` generation stay well ahead of human reading and spoken audio speed, offline voice assistants and multi-NPC tabletop or game loops stop stalling between turns.
-- Shared-brief swarms and Git-style reasoning branches: Spin up `swarm` (`-np 8`, up to `376 tok/s` aggregate) or `kv_arena_cli` so multiple specialized agents read one prefilled project brief once instead of eight times. You can snapshot a `50k` working state, test four competing debugging paths or plans in parallel from the exact same boundary, and discard dead ends without re-prefilling history.
-- Attention-native personal memory on local NVMe: Zero-RoPE global KV has no positional lock-in, and `WHT-KV4` shrinks long-range memory to `8.25 KiB/tok` (around `8 GiB` per million tokens). Personal journals, financial records, or private repositories can stay encrypted on your own SSD, get scored on GPU in `1.43 ms` (`256k`) to `5.57 ms` (`1M`) via 2-bit sketches, and load directly into attention instead of relying on choppy RAG text chunks.
-- Mixed hardware working like Lego bricks: You do not need identical flagship GPUs to use this architecture well. On a mixed home setup, say this 24 GB RX 7900 XTX paired with older 8 GB cards like an RTX 3060 Ti and an RTX 3050, the big card can take the `256k` long-context, `4,435 tok/s` prefill, and multi-agent swarm heavy lifting while the 8 GB cards run compressed quants (`FF1024-Healed-Q2_K`) or outer-layer CPU offloads (`token_embd` plus Prelude/Coda experts in system RAM, keeping the `3x`-looped Core `blk.6..17` in VRAM) as dedicated voice, summarizer, or tool workers. Just keep one boundary in mind: `llama-server` `.bin` slot saves are tied to matching model, quant, and engine builds, whereas `.ikv` and `WHT-KV4` cartridges use portable math across ROCm, CUDA, and Metal.
+- Swappable companions, worlds, and voice loops: Run `python scripts/serve_inkling.py companion` (`135k` ctx, `DSpark`) and manage states with `python scripts/cartridge.py bake`, `load`, and `ask`. On a `15,981`-token character bible, loading a saved `.bin` cartridge from NVMe cut wait time to `1.25 s` (`8.6x` faster than vanilla ROCm), warm RAM slot caching dropped it to `0.53 s` (`19.9x`), and decode ran at `100` to `174 tok/s`, faster than human speech.
+- Shared-brief swarms and Git-style branches: Run `python scripts/serve_inkling.py swarm` (`-np 8`, up to `376.44 tok/s` aggregate across 8 slots) when multiple agents share one codebase or campaign prefix. For deeper state forking and swapping across sessions, my HIP port of `kv_arena_cli` swapped `100k` tokens back from pageable DRAM in `162.00 ms` (`799.2x` faster than cold prefill) and held a `3.12M`-token warm pool across RAM and SSD.
+- Attention-native encrypted memory on NVMe: Under `WHT-KV4`, global memories shrink to `8.25 KiB/tok` (about `8 GiB` per million tokens), while `ikv_wht_cli` scans `256k` of 2-bit sketches on HIP in `1.429 ms` (`5.567 ms` at `1M`). Pairing GPU sketch scoring with live attention paging (the MFlashKV v2 / Mei direction in [`docs/getting-started.md`](getting-started.md)) turns an encrypted local SSD folder into queryable long-term memory.
+- Mixed home GPUs like Lego bricks: Your 24 GB RX 7900 XTX handles `256k` context (`55.53 tok/s`), `4,435.64 tok/s` prefill, and multi-agent swarms. Meanwhile, older 8 GB cards like an RTX 3060 Ti or an RTX 3050 can run compact quants (`FF1024-Healed-Q2_K`, `~7.75 GB`) or offload `token_embd` plus Prelude and Coda layers to system RAM (`-ot`) while keeping the 3x-looped Core `blk.6..17` inside 8 GB VRAM as voice, tool, or verification workers. One boundary stays honest: `llama-server` `.bin` snapshots expect the same model, quant, and engine build, whereas `.ikv` and `WHT-KV4` cartridges share portable math across ROCm, CUDA, and Metal.
 
-Most of all, every bit of that happens on personal hardware under your own roof. Nobody can rate-limit your swarm, silently evict your prompt cache, change model weights overnight, or charge per-token rent just to keep your own context warm.
+Every piece above runs on hardware you already own, offline whenever you want, with zero rate limits, zero surprise prompt-cache evictions, and nobody able to pull the plug on your setup tomorrow.
 
-## 9. Standing on the shoulders of giants
+## 10. Standing on the shoulders of giants
 
 Everything here builds on work shared openly by the Inkling community:
 
@@ -119,6 +130,6 @@ Everything here builds on work shared openly by the Inkling community:
 - Orual (`@nonbinary.computer`, [`orual/inkspren`](https://github.com/orual/inkspren)) for RDNA4 `gfx1201` ROCm work (`145.6 tok/s`, `ColdCache`), `address_space(1)` `flat_load` elimination notes, and the `-ot token_embd.weight=CPU` placement idea behind Rung 6.
 - Bluesky and GitHub contributors tracked in [`community-sweep.md`](research/community-sweep.md): Iska (`@iskamag.com`), Mei (`@mei.computer`, [`tijs/mei`](https://github.com/tijs/mei)), Chris Patil (`@donotgogently.bsky.social`), Josh Landau (`@jslandau.cc`), Ant Stanley (`@iamstan.dev`), Tima Kunayev (`@dj.kz`), Amy Tobey (`@renice.bsky.social`, [`tobert/nagaya`](https://github.com/tobert/nagaya)), and Oskar (`@austegard.com`).
 
-## 10. Where to go next
+## 11. Where to go next
 
 You can spin up any preset or play with `.bin` and `.ikv` cartridges using [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). If you are adapting this repo to another AMD GPU (`8 GB to 48+ GB`, RDNA 2, RDNA 3, RDNA 3.5 APU, RDNA 4, or CDNA) or handing it to a coding agent, start with [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), and [`docs/getting-started.md`](getting-started.md). For full postmortems and complete benchmark tables, read [`docs/lessons-learned.md`](lessons-learned.md) (`LL-01` through `LL-17`) and [`docs/results.md`](results.md).
