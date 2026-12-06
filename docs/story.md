@@ -17,6 +17,10 @@ Before getting into patches and flags, think about why this model got my attenti
 
 Best of all, it would live on your own machine, with full control and no outside vendor in the middle. That was the wish list. (Spoiler: by the end, a character with a 16k-token backstory answers in half a second instead of ten.) Here is what happened once I started tuning the RX 7900 XTX.
 
+> **Want to try this with your coding agent?** Open [the repository](https://github.com/lbotinelly/inkling-SoG-ROCm) in your coding agent and ask:
+>
+> “Read [`AGENTS.md`](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/AGENTS.md) and [`docs/getting-started.md`](https://github.com/lbotinelly/inkling-SoG-ROCm/blob/main/docs/getting-started.md). Inspect my machine, choose a conservative supported path, and help me get a first character cartridge working. Consult the lessons learned as you go, and tell me what you verified.”
+
 (If you want raw tables, JSON numbers, or the one-command launcher right away, jump to [`docs/results.md`](results.md) or [`docs/cartridges-and-presets.md`](cartridges-and-presets.md). Want to follow along on your own card? You need Makdok's fork built with the ROCm HIP SDK, the `15.31 GiB` `Inkling-2-Mini-h6-lbf16-UD-Q4_K_M.gguf` plus the `384 MiB` DSpark drafter, and, if your card is not a 24 GB RDNA3, the [VRAM tier table](getting-started.md#2-vram-tier-playbook-windows-wddm-vs-linux-rocm). Every preset exposes an OpenAI-compatible endpoint, so SillyTavern, Open WebUI, or any OpenAI client can talk to it.)
 
 ## 3. First, build a lie detector (Windows WDDM will lie to you)
