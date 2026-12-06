@@ -115,7 +115,7 @@ Here is what they look like with real numbers and commands you can run right now
 
 Every piece above runs on hardware you already own, offline whenever you want, with zero rate limits, zero surprise prompt-cache evictions, and nobody able to pull the plug on your setup tomorrow.
 
-## 10. Standing on the shoulders of giants (the "SoG" in the repo name)
+## 10. Standing on the Shoulders of Giants ("SoG"! Get it?)
 
 Everything here builds on work shared openly by the Inkling community:
 
