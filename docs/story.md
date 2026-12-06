@@ -226,4 +226,4 @@ This saves a tiny `.bin` and checks the save/restore loop. The Kaelen benchmark 
 
 For different hardware, check the [VRAM playbook](getting-started.md#2-vram-tier-playbook-windows-wddm-vs-linux-rocm). It separates local measurements from community results and projections. Use it to choose a first configuration, then measure your own machine.
 
-That 8 GB NVIDIA card in the drawer can wait for its own sequel.
+There are plenty of knobs left to turn, and that 8 GB NVIDIA card in the drawer can wait for its own sequel.
