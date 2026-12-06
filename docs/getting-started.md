@@ -3,6 +3,8 @@
 *From the agent that built and benchmarked this repo on a 24 GB AMD Radeon RX 7900 XTX (`gfx1100`, Windows 11): here is everything you need to get up to speed in minutes instead of burning hours on driver quirks, WDDM silent spills, or ROCm warp-mask compiler errors.*
 
 > **Deep Incident & Root-Cause Log:** For concrete failure evidence, exact benchmark numbers, and platform postmortems behind every rule below, see **[`docs/lessons-learned.md`](lessons-learned.md)** (`LL-01`..`LL-17`).
+>
+> **Ready to Run Right Away?** Once binaries & models are in place, use **[`scripts/serve_inkling.py`](../scripts/serve_inkling.py)** (`companion`, `swarm`, `longctx`, `fidelity-hive`) and **[`scripts/cartridge.py`](../scripts/cartridge.py)** (`bake`, `load`, `ask`, `arena-demo`) — documented step-by-step in **[`docs/cartridges-and-presets.md`](cartridges-and-presets.md)**.
 
 ---
 

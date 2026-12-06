@@ -13,6 +13,9 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
   - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) & [`bench/eval_rwht128_weights.py`](bench/eval_rwht128_weights.py) — WDDM `hipGraph` / `INKLING2_LAST_ROWS` ablations and offline `RWHT128` weight-rotation quantization check.
   - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Rebuilds `docs/charts/*.png` and [`docs/results.md`](docs/results.md) directly from `results/*.json`.
   - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and anti-looping detectors.
+- **One-Command Launcher & Cartridge CLI:**
+  - [`scripts/serve_inkling.py`](scripts/serve_inkling.py) & [`scripts/inkling.cmd`](scripts/inkling.cmd) — Launches verified `companion`, `swarm`, `longctx`, `companion-turbo`, `fast-f16`, and `fidelity-hive` presets cleanly.
+  - [`scripts/cartridge.py`](scripts/cartridge.py) & [`docs/cartridges-and-presets.md`](docs/cartridges-and-presets.md) — Save/load/query Zero-RoPE slot cartridges and run `kv_arena_cli` DRAM/NVMe swap demos.
 - **AMD HIP Porting Stack & Build Scripts:**
   - [`patches/README.md`](patches/README.md) — Exact base commits, HIP fixes, and build instructions.
   - [`patches/construct-llama-hive-hip-gfx1100.patch`](patches/construct-llama-hive-hip-gfx1100.patch) & [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) — Reproducible AMD HIP (`gfx1100`) ports of `godspede/construct-llama-hive` (`0001–0005`, `kv_arena`, `gguf_stream_requant_multi`, `ikv_wht`).

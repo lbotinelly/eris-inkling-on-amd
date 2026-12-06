@@ -4,6 +4,8 @@ End-to-end reproduction, AMD RDNA3 (`gfx1100`) HIP porting, Zero-RoPE KV cartrid
 
 Inspired by [President Goku's Bluesky thread](https://bsky.app/profile/presidentgoku.bsky.social/post/3n3olb7zkec27) (`godspede/construct-llama-hive` & [`inkling-llama-hive`](https://github.com/godspede/inkling-llama-hive), RTX 3090 Ti CUDA), [Eris's `.ikv` / `erisinky` research](https://eriskii.net/research/inkling-ikv), [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd), [`orual/inkspren`](https://github.com/orual/inkspren), and [`jakemannix` / `dave-9000ish`'s ROCm HIP work](https://github.com/Eriskii/erisinky/pull/12).
 
+> **Quick Launch & Cartridges:** Want to run Inkling-2-Mini right now (`companion` `~169 tok/s`, 8-slot `swarm` `~376 tok/s`, `256k` `longctx`) or save/load Zero-RoPE KV cartridges? Jump to **[`docs/cartridges-and-presets.md`](docs/cartridges-and-presets.md)** (`python scripts/serve_inkling.py companion` & `python scripts/cartridge.py bake`).
+
 > **Agentic Bootstrap ("Welcome Mat"):** Cloning this repo with an AI coding agent (`Claude Code`, `Antigravity`, `Cursor`, `Codex`, `Gemini CLI`)? Start at **[`AGENTS.md`](AGENTS.md)**, **[`CLAUDE.md`](CLAUDE.md)**, **[`docs/getting-started.md`](docs/getting-started.md)** (including the **Addendum for Other AMD GPU Architectures & `8 GB – 48+ GB` VRAM Tiers**), and **[`docs/lessons-learned.md`](docs/lessons-learned.md)** (`LL-01`..`LL-17`).
 
 ---
@@ -94,6 +96,10 @@ Porting `construct-llama-hive`, pushing Makdok to `256k`, and auditing community
 
 ## Repository Structure & Research Archive
 
+- **One-Command Launcher & Cartridge Playground:**
+  - [`scripts/serve_inkling.py`](scripts/serve_inkling.py) & [`scripts/inkling.cmd`](scripts/inkling.cmd) — Launch verified presets (`companion`, `swarm`, `longctx`, `companion-turbo`, `fast-f16`, `fidelity-hive`) with ROCm SDK `PATH`, WDDM-safe batch sizes, and slot caching configured automatically.
+  - [`scripts/cartridge.py`](scripts/cartridge.py) — CLI to `bake`, `save`, `load`, `ask`, `erase`, and `list` Zero-RoPE KV slot cartridges or run `arena-demo` (`kv_arena_cli`).
+  - [`docs/cartridges-and-presets.md`](docs/cartridges-and-presets.md) — Playbook covering OpenAI/Llama Chat endpoints, swarm emulation, companion lore cartridges, and `kv_arena_cli`.
 - **Agentic Bootstrap Kit:**
   - [`AGENTS.md`](AGENTS.md) & [`CLAUDE.md`](CLAUDE.md) — Root orientation, verification gates, and non-negotiable guardrails for coding agents.
   - [`docs/getting-started.md`](docs/getting-started.md) — Full host-probe, toolchain/model checklist, pitfall manual, tuning recipe, and **Other AMD GPU Architectures (`RDNA 2/3/3.5 APU/4/CDNA`) & VRAM-Tier (`8–48+ GB`) Addendum**.

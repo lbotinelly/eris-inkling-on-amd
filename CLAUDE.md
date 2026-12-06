@@ -9,6 +9,12 @@ Read **[`AGENTS.md`](AGENTS.md)**, **[`docs/getting-started.md`](docs/getting-st
 ## Quick Commands
 
 ```powershell
+# 0. One-command preset server (`companion`, `swarm`, `longctx`) & cartridge playground
+python scripts/serve_inkling.py --list
+python scripts/serve_inkling.py companion
+python scripts/cartridge.py --help
+# Playbook: docs/cartridges-and-presets.md
+
 # 1. Verify harness unit tests & Markdown tables (no GPU needed)
 python -m unittest discover -s tests -v
 python bench/render_results.py
