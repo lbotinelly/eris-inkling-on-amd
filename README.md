@@ -4,6 +4,8 @@ End-to-end reproduction, AMD RDNA3 (`gfx1100`) HIP porting, Zero-RoPE KV cartrid
 
 Inspired by [President Goku's Bluesky thread](https://bsky.app/profile/presidentgoku.bsky.social/post/3n3olb7zkec27) (`godspede/construct-llama-hive` & [`inkling-llama-hive`](https://github.com/godspede/inkling-llama-hive), RTX 3090 Ti CUDA), [Eris's `.ikv` / `erisinky` research](https://eriskii.net/research/inkling-ikv), [`Makdok/llama.cpp-inkling2-amd`](https://github.com/Makdok/llama.cpp-inkling2-amd), [`orual/inkspren`](https://github.com/orual/inkspren), and [`jakemannix` / `dave-9000ish`'s ROCm HIP work](https://github.com/Eriskii/erisinky/pull/12).
 
+> **Read the Story:** Want the relaxed narrative version — why Inkling-2-Mini is so fun to hack on, how we broke the `131k` WDDM wall all the way to `256k`, and everyone who made it possible? Read **[`docs/story.md`](docs/story.md)**.
+
 > **Quick Launch & Cartridges:** Want to run Inkling-2-Mini right now (`companion` `~169 tok/s`, 8-slot `swarm` `~376 tok/s`, `256k` `longctx`) or save/load Zero-RoPE KV cartridges? Jump to **[`docs/cartridges-and-presets.md`](docs/cartridges-and-presets.md)** (`python scripts/serve_inkling.py companion` & `python scripts/cartridge.py bake`).
 
 > **Agentic Bootstrap ("Welcome Mat"):** Cloning this repo with an AI coding agent (`Claude Code`, `Antigravity`, `Cursor`, `Codex`, `Gemini CLI`)? Start at **[`AGENTS.md`](AGENTS.md)**, **[`CLAUDE.md`](CLAUDE.md)**, **[`docs/getting-started.md`](docs/getting-started.md)** (including the **Addendum for Other AMD GPU Architectures & `8 GB – 48+ GB` VRAM Tiers**), and **[`docs/lessons-learned.md`](docs/lessons-learned.md)** (`LL-01`..`LL-17`).
@@ -116,6 +118,7 @@ Porting `construct-llama-hive`, pushing Makdok to `256k`, and auditing community
   - [`patches/ikv-wht-hip-gfx1100.patch`](patches/ikv-wht-hip-gfx1100.patch) — Native HIP build & 64-bit wave mask portability for `ikv_wht_cli`.
   - [`patches/README.md`](patches/README.md) & [`scripts/build-llama-hip-win.cmd`](scripts/build-llama-hip-win.cmd) — Exact build recipe for Windows ROCm 7.2.1 + Clang + Ninja (`gfx1100`).
 - **Research & Specs:**
+  - [`docs/story.md`](docs/story.md) — Friendly GitHub-ready narrative article with rationale, charts, and full community credits.
   - [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
 
 ---

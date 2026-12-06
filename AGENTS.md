@@ -23,7 +23,7 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
 - **Specs, Results & Community Research:**
   - [`docs/getting-started.md`](docs/getting-started.md) — **Read this first** before installing, building, or running benchmarks (includes the **Addendum for Other AMD GPU Architectures & VRAM Tiers**).
   - [`docs/lessons-learned.md`](docs/lessons-learned.md) — **Canonical incident & root-cause log (`LL-01`..`LL-17`)** documenting every WDDM spill trap, HIP porting fix, GGUF constraint, and rejected optimization.
-  - [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
+  - [`docs/story.md`](docs/story.md), [`docs/benchmark-spec.md`](docs/benchmark-spec.md), [`docs/results.md`](docs/results.md), [`docs/research/bsky-crawl.md`](docs/research/bsky-crawl.md), [`docs/research/sources-and-practices.md`](docs/research/sources-and-practices.md), [`docs/research/community-sweep.md`](docs/research/community-sweep.md).
 
 ---
 
