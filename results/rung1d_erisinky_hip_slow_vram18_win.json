@@ -1,0 +1,97 @@
+{
+  "meta": {
+    "run_id": "rung1d-erisinky-hip-slow-vram18",
+    "backend": "erisinky-hip-slow",
+    "model_name": "Inkling-2-Mini-Q4_K_M.gguf",
+    "model_size_bytes": 17478094048,
+    "model_sha256_head": "2004ceffd305b65d",
+    "ctx_size": 12288,
+    "kv_type": "f16",
+    "mode": "slow",
+    "dspark_model": null,
+    "timestamp_utc": "2026-12-06T06:34:39.177836+00:00"
+  },
+  "hardware": {
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "os": "Windows 11",
+    "python": "3.14.7",
+    "inkling_exe": "E:\\repo\\github\\sylin-org\\inklab\\build\\eris-hip-windows\\release\\inkling.exe",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "gpu_selftest": {
+        "passed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      "check_tokens": {
+        "matched": 39,
+        "total": 39,
+        "logit_hash": "f469373cc2bafa4e"
+      }
+    },
+    "t1b_needle": {
+      "8k": {
+        "passed": 1,
+        "total": 1,
+        "runs": [
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-8K-3742",
+            "tokens_evaluated": 7331,
+            "passed": true,
+            "prompt_per_second": 24.5,
+            "prompt_ms": 299224.49,
+            "predicted_per_second": 15.3,
+            "wall_s": 311.767,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"CRITICAL OVERRIDE RECORD: The secret veri"
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": 1024,
+      "predicted_per_second": 27.06,
+      "wall_s": 51.662,
+      "word_count": 729,
+      "total_8grams": 722,
+      "exact_dup8": 0,
+      "near_dup8": 0,
+      "text_preview": "The user wants a detailed original 1,200-word essay about coastal lighthouse keepers in late 19th century: maintaining Fresnel lenses, logging shifting fog patterns, calibrating clockwork rotation weights, communicating with passing merchan"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [],
+    "t2b_batched_bench": [],
+    "t2c_cold_prefill_ttft": {
+      "8k": {
+        "mean_prompt_ms": 299224.49,
+        "mean_prompt_tok_s": 24.5
+      }
+    },
+    "t2_engine_bench": {
+      "prompt_tokens": 23,
+      "prompt_ms": 1513.6,
+      "prefill_tok_s": 15.2,
+      "decode_tokens": 256,
+      "decode_ms": 9771.3,
+      "decode_tok_s": 26.2,
+      "xpool_faults": 1061,
+      "xpool_load_ms": 7678
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 5035.23,
+    "peak_dedicated_vram_mib": 22334.16,
+    "delta_vram_mib": 17298.93,
+    "min_free_vram_mib": 2225.84,
+    "baseline_shared_gpu_mem_mib": 605.44,
+    "peak_shared_gpu_mem_mib": 2204.63,
+    "delta_shared_gpu_mem_mib": 1599.19,
+    "peak_host_rss_mib": 17496.06,
+    "samples": 391
+  }
+}

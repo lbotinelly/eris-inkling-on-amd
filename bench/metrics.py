@@ -65,10 +65,17 @@ def compute_topk_kl(
     cand_prompts: list[dict[str, Any]],
     eps: float = 1e-12,
 ) -> dict[str, Any]:
-    """Compare greedy token parity and top-K KL(P_ref || P_cand) across aligned prompts."""
+    """Compare greedy token parity and top-K KL(P_ref || P_cand) across aligned prompts.
+
+    Also computes strictly prefix-locked `step0_mean_kl` / `step0_max_kl` (step 0 only,
+    before any autoregressive token divergence changes subsequent prefixes) and
+    `first_diverge_step_mean` across prompts.
+    """
     greedy_matches = 0
     total_tokens = 0
     kl_values: list[float] = []
+    step0_kls: list[float] = []
+    first_diverge_steps: list[int] = []
 
     cand_by_id = {p["id"]: p for p in cand_prompts}
 
@@ -79,12 +86,15 @@ def compute_topk_kl(
         ref_steps = ref.get("steps", [])
         cand_steps = cand.get("steps", [])
         n = min(len(ref_steps), len(cand_steps))
+        diverged_at: int | None = None
         for i in range(n):
             total_tokens += 1
             r_tok = ref_steps[i].get("token")
             c_tok = cand_steps[i].get("token")
             if r_tok == c_tok:
                 greedy_matches += 1
+            elif diverged_at is None:
+                diverged_at = i
 
             p_map = _step_to_prob_map(ref_steps[i].get("top_logprobs", []), eps=eps)
             q_map = _step_to_prob_map(cand_steps[i].get("top_logprobs", []), eps=eps)
@@ -102,7 +112,12 @@ def compute_topk_kl(
                 pk = p_raw[k] / p_sum
                 qk = q_raw[k] / q_sum
                 kl += pk * math.log(pk / qk)
-            kl_values.append(max(0.0, kl))
+            kl = max(0.0, kl)
+            kl_values.append(kl)
+            if i == 0:
+                step0_kls.append(kl)
+
+        first_diverge_steps.append(diverged_at if diverged_at is not None else n)
 
     return {
         "greedy_matches": greedy_matches,
@@ -111,6 +126,11 @@ def compute_topk_kl(
         "kl_steps": len(kl_values),
         "mean_kl": (sum(kl_values) / len(kl_values)) if kl_values else None,
         "max_kl": max(kl_values) if kl_values else None,
+        "step0_mean_kl": (sum(step0_kls) / len(step0_kls)) if step0_kls else None,
+        "step0_max_kl": max(step0_kls) if step0_kls else None,
+        "first_diverge_step_mean": (
+            sum(first_diverge_steps) / len(first_diverge_steps) if first_diverge_steps else None
+        ),
     }
 
 

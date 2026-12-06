@@ -56,8 +56,8 @@ def _format_parity_cell(t1a: dict[str, Any]) -> tuple[str, str]:
     ref = t1a.get("vs_reference")
     if isinstance(ref, dict) and ref.get("total_tokens"):
         match_str = f"{ref.get('greedy_matches', '—')}/{ref.get('total_tokens', '—')}"
-        mean_kl = ref.get("mean_kl")
-        kl_str = f"{mean_kl:.3e}" if isinstance(mean_kl, (int, float)) else "—"
+        kl_val = ref.get("step0_mean_kl") if ref.get("step0_mean_kl") is not None else ref.get("mean_kl")
+        kl_str = f"{kl_val:.3e}" if isinstance(kl_val, (int, float)) else "—"
         return match_str, kl_str
     ct = t1a.get("check_tokens")
     if isinstance(ct, dict):
@@ -69,7 +69,9 @@ def _format_parity_cell(t1a: dict[str, Any]) -> tuple[str, str]:
 
 def render_markdown(results_dir: Path) -> str:
     files = sorted(results_dir.glob("rung*.json"))
-    runs = [json.loads(f.read_text(encoding="utf-8")) for f in files]
+    all_docs = [json.loads(f.read_text(encoding="utf-8")) for f in files]
+    runs = [d for d in all_docs if "tier1_parity" in d]
+    cartridge_runs = [d for d in all_docs if d.get("meta", {}).get("kind") == "cartridge_slot_cache"]
 
     lines: list[str] = [
         "# Measured Benchmark Results (`RX 7900 XTX`, `gfx1100`)",
@@ -142,6 +144,38 @@ def render_markdown(results_dir: Path) -> str:
             f"{t3.get('peak_shared_gpu_mem_mib', 0):.0f} MiB (+{t3.get('delta_shared_gpu_mem_mib', 0):.0f}) | "
             f"{t3.get('peak_host_rss_mib', 0):.0f} MiB |"
         )
+
+    if cartridge_runs:
+        lines.extend(
+            [
+                "",
+                "## Cartridge & Slot-Cache Benchmarks (Warm-State Reuse)",
+                "",
+                "| Run ID | Case | Cold TTFT (`tok/s`) | Save (`ms`, `KiB/tok`) | RAM Restore (`ms`, `Speedup`) | Disk Restore Total (`ms`, `Speedup`) | Greedy Exact Match | Needle (`Cold/RAM/Disk`) |",
+                "|---|---|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        for d in cartridge_runs:
+            run_id = d["meta"]["run_id"]
+            for c in d.get("cases", []):
+                pass_str = f"{'PASS' if c.get('cold_answer_pass') else 'FAIL'}/{'PASS' if c.get('ram_answer_pass') else 'FAIL'}/{'PASS' if c.get('disk_answer_pass') else 'FAIL'}"
+                lines.append(
+                    "| `{run}` | `{lbl}` ({tok} tok) | {cold_ms:.1f} ms ({cold_tps:.1f}) | {save_ms:.1f} ms ({kib:.2f} KiB/t) | {ram_ms:.1f} ms ({ram_x:.1f}x) | {disk_ms:.1f} ms ({disk_x:.1f}x) | `{exact}` | `{passes}` |".format(
+                        run=run_id,
+                        lbl=c.get("label", "?"),
+                        tok=c.get("cold_tokens_evaluated", 0),
+                        cold_ms=float(c.get("cold_prompt_ms") or 0.0),
+                        cold_tps=float(c.get("cold_prompt_tok_s") or 0.0),
+                        save_ms=float(c.get("save_ms") or 0.0),
+                        kib=float(c.get("kib_per_token") or 0.0),
+                        ram_ms=float(c.get("ram_restore_prompt_ms") or 0.0),
+                        ram_x=float(c.get("ram_speedup_vs_cold") or 0.0),
+                        disk_ms=float(c.get("disk_total_ttft_ms") or 0.0),
+                        disk_x=float(c.get("disk_speedup_vs_cold") or 0.0),
+                        exact="YES" if c.get("exact_continuation_match") else "NO",
+                        passes=pass_str,
+                    )
+                )
 
     lines.extend(
         [

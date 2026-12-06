@@ -42,7 +42,13 @@ def _file_sha256_prefix(path: Path, nbytes: int = 8 * 1024 * 1024) -> str:
     return h.hexdigest()[:16]
 
 
-def _build_env(models_dir: Path, cache_home: Path) -> dict[str, str]:
+def _build_env(
+    models_dir: Path,
+    cache_home: Path,
+    vram_gb: float | None = None,
+    chunk_size: int | None = None,
+    no_fp_contract: bool = False,
+) -> dict[str, str]:
     env = os.environ.copy()
     extra = [str(p) for p in (DEFAULT_ROCM_CORE_BIN, DEFAULT_ROCM_SDK_BIN) if p.exists()]
     if extra:
@@ -54,6 +60,16 @@ def _build_env(models_dir: Path, cache_home: Path) -> dict[str, str]:
     env["INKLING_MODELS_DIR"] = str(models_dir)
     env["INKLING_NO_AUTO_DOWNLOAD"] = "1"
     env["XDG_CACHE_HOME"] = str(cache_home)
+    if vram_gb is not None:
+        env["INK_VRAM"] = str(vram_gb)
+    if chunk_size is not None:
+        env["INK_CHUNK"] = str(chunk_size)
+    if no_fp_contract:
+        env["INK_KERNEL_FLAGS"] = "-ffp-contract=off"
+        # Use separate cache dir when kernel flags differ from default FMA build.
+        flag_cache = cache_home.parent / f"{cache_home.name}-nofma"
+        flag_cache.mkdir(parents=True, exist_ok=True)
+        env["XDG_CACHE_HOME"] = str(flag_cache)
     return env
 
 
@@ -123,18 +139,21 @@ def parse_bench_output(output: str) -> dict[str, Any]:
     }
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def parse_run_output(output: str) -> dict[str, Any]:
     m = re.search(
-        r"\[inkling\]\s+prompt\s+(\d+)\s+tok\s+@\s+([\d.]+)\s+tok/s\s+\|\s+generated\s+(\d+)\s+tok\s+@\s+([\d.]+)\s+tok/s",
+        r"\[inkling\]\s+prompt\s+(\d+)\s+tok\s+@\s+([\d.]+)\s+tok/s\s+\|\s+(?:spec\([^)]*\)\s+)?generated\s+(\d+)\s+tok\s+@\s+([\d.]+)\s+tok/s",
         output,
     )
-    # Strip [inkling] / [dspark] status lines and special control tags for clean text analysis.
+    # Strip [inkling] / [dspark] status lines, ANSI escapes, and special control tags.
     text_lines = [
         ln
         for ln in output.splitlines()
         if not ln.startswith("[inkling]") and not ln.startswith("[dspark]")
     ]
-    raw_text = "\n".join(text_lines)
+    raw_text = _ANSI_RE.sub("", "\n".join(text_lines))
     clean_text = re.sub(r"<\|[^|]+\|>", " ", raw_text).strip()
     return {
         "prompt_tokens": int(m.group(1)) if m else None,
@@ -154,10 +173,19 @@ def main() -> int:
     ap.add_argument("--dspark", type=Path, default=_REPO_ROOT / "models" / "mtp.safetensors")
     ap.add_argument("--ref-haiku", type=Path, default=DEFAULT_REF_HAIKU)
     ap.add_argument("--cache-home", type=Path, default=DEFAULT_CACHE_HOME)
+    ap.add_argument("--vram", type=float, default=None)
+    ap.add_argument("--chunk", type=int, default=None)
+    ap.add_argument("--no-fp-contract", action="store_true")
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
 
-    env = _build_env(args.model.parent, args.cache_home)
+    env = _build_env(
+        args.model.parent,
+        args.cache_home,
+        vram_gb=args.vram,
+        chunk_size=args.chunk,
+        no_fp_contract=args.no_fp_contract,
+    )
     mode_flags = ["--slow"] if args.mode == "slow" else ["--fast", "--dspark", str(args.dspark)]
 
     with ResourceMonitor(total_vram_mib=24560.0, interval_sec=1.0) as monitor:

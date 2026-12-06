@@ -88,7 +88,8 @@ def _collect_hardware_info(bench_exe: Path, env: dict[str, str]) -> dict[str, An
 def _run_llama_bench(
     bench_exe: Path,
     model_path: Path,
-    kv_type: str,
+    kv_type_k: str,
+    kv_type_v: str,
     reps: int,
     prefill_sizes: list[int],
     depths: list[int],
@@ -107,9 +108,9 @@ def _run_llama_bench(
             "-fa",
             "1",
             "-ctk",
-            kv_type,
+            kv_type_k,
             "-ctv",
-            kv_type,
+            kv_type_v,
             "-r",
             str(reps),
             "-p",
@@ -131,9 +132,9 @@ def _run_llama_bench(
                 "-fa",
                 "1",
                 "-ctk",
-                kv_type,
+                kv_type_k,
                 "-ctv",
-                kv_type,
+                kv_type_v,
                 "-r",
                 "1",
                 "--no-warmup",
@@ -156,9 +157,9 @@ def _run_llama_bench(
                 "-fa",
                 "1",
                 "-ctk",
-                kv_type,
+                kv_type_k,
                 "-ctv",
-                kv_type,
+                kv_type_v,
                 "-r",
                 "1",
                 "--no-warmup",
@@ -202,7 +203,8 @@ def _run_llama_bench(
 def _run_batched_bench(
     batched_exe: Path,
     model_path: Path,
-    kv_type: str,
+    kv_type_k: str,
+    kv_type_v: str,
     env: dict[str, str],
     monitor: ResourceMonitor,
 ) -> list[dict[str, Any]]:
@@ -215,9 +217,9 @@ def _run_batched_bench(
         "-fa",
         "on",
         "-ctk",
-        kv_type,
+        kv_type_k,
         "-ctv",
-        kv_type,
+        kv_type_v,
         "-c",
         "4096",
         "-b",
@@ -329,13 +331,15 @@ def _run_server_tier1(
     server_exe: Path,
     model_path: Path,
     ctx_size: int,
-    kv_type: str,
+    kv_type_k: str,
+    kv_type_v: str,
     port: int,
     needle_suite: list[tuple[str, int, list[float]]],
     needle_n_predict: int,
     spec_type: str | None,
     spec_draft_model: Path | None,
     spec_draft_n_max: int,
+    server_extra_args: list[str],
     env: dict[str, str],
     monitor: ResourceMonitor,
     save_ref_path: Path | None,
@@ -362,9 +366,9 @@ def _run_server_tier1(
         "-fa",
         "on",
         "-ctk",
-        kv_type,
+        kv_type_k,
         "-ctv",
-        kv_type,
+        kv_type_v,
         "--no-webui",
         "--log-file",
         str(log_path),
@@ -377,13 +381,15 @@ def _run_server_tier1(
                 "--spec-draft-n-max",
                 str(spec_draft_n_max),
                 "-ctkd",
-                kv_type,
+                kv_type_k,
                 "-ctvd",
-                kv_type,
+                kv_type_v,
             ]
         )
         if spec_draft_model is not None:
             cmd.extend(["--spec-draft-model", str(spec_draft_model), "--spec-draft-ngl", "99"])
+    if server_extra_args:
+        cmd.extend(server_extra_args)
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, env=env)
     monitor.add_pid(proc.pid)
     try:
@@ -583,6 +589,7 @@ def main() -> int:
     ap.add_argument("--model", required=True, type=Path)
     ap.add_argument("--ctx-size", type=int, default=20480)
     ap.add_argument("--kv-type", default="f16")
+    ap.add_argument("--kv-type-v", default=None)
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--prefill-sizes", default="2048,4096")
     ap.add_argument("--depths", default="4096,16384")
@@ -591,6 +598,7 @@ def main() -> int:
     ap.add_argument("--spec-type", default=None)
     ap.add_argument("--spec-draft-model", type=Path, default=None)
     ap.add_argument("--spec-draft-n-max", type=int, default=5)
+    ap.add_argument("--server-extra-arg", action="append", default=[])
     ap.add_argument("--skip-llama-bench", action="store_true")
     ap.add_argument("--port", type=int, default=18081)
     ap.add_argument("--extra-path", action="append", default=[])
@@ -598,6 +606,10 @@ def main() -> int:
     ap.add_argument("--reference-parity", type=Path, default=None)
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
+
+    kv_type_k = args.kv_type
+    kv_type_v = args.kv_type_v or args.kv_type
+    kv_label = kv_type_k if kv_type_k == kv_type_v else f"{kv_type_k}/{kv_type_v}"
 
     prefill_sizes = [int(x.strip()) for x in args.prefill_sizes.split(",") if x.strip()]
     depths = [int(x.strip()) for x in args.depths.split(",") if x.strip()]
@@ -622,21 +634,23 @@ def main() -> int:
             t2b: list[dict[str, Any]] = []
         else:
             print(f"[{args.run_id}] Running T2a llama-bench...", flush=True)
-            t2a = _run_llama_bench(bench_exe, args.model, args.kv_type, args.reps, prefill_sizes, depths, env, monitor)
+            t2a = _run_llama_bench(bench_exe, args.model, kv_type_k, kv_type_v, args.reps, prefill_sizes, depths, env, monitor)
             print(f"[{args.run_id}] Running T2b llama-batched-bench...", flush=True)
-            t2b = _run_batched_bench(batched_exe, args.model, args.kv_type, env, monitor)
+            t2b = _run_batched_bench(batched_exe, args.model, kv_type_k, kv_type_v, env, monitor)
         print(f"[{args.run_id}] Running Tier 1 via llama-server...", flush=True)
         t1 = _run_server_tier1(
             server_exe=server_exe,
             model_path=args.model,
             ctx_size=args.ctx_size,
-            kv_type=args.kv_type,
+            kv_type_k=kv_type_k,
+            kv_type_v=kv_type_v,
             port=args.port,
             needle_suite=needle_suite,
             needle_n_predict=args.needle_n_predict,
             spec_type=args.spec_type,
             spec_draft_model=args.spec_draft_model,
             spec_draft_n_max=args.spec_draft_n_max,
+            server_extra_args=args.server_extra_arg,
             env=env,
             monitor=monitor,
             save_ref_path=args.save_reference,
@@ -653,7 +667,7 @@ def main() -> int:
             "model_size_bytes": args.model.stat().st_size,
             "model_sha256_head": _file_sha256_prefix(args.model),
             "ctx_size": args.ctx_size,
-            "kv_type": args.kv_type,
+            "kv_type": kv_label,
             "flash_attn": "on",
             "spec_type": args.spec_type,
             "spec_draft_model": args.spec_draft_model.name if args.spec_draft_model else None,

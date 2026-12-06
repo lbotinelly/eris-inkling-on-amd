@@ -61,6 +61,8 @@ class TestPromptsAndMetrics(unittest.TestCase):
         self.assertEqual(identical["greedy_matches"], 1)
         self.assertEqual(identical["total_tokens"], 1)
         self.assertAlmostEqual(identical["mean_kl"], 0.0, places=9)
+        self.assertAlmostEqual(identical["step0_mean_kl"], 0.0, places=9)
+        self.assertAlmostEqual(identical["step0_max_kl"], 0.0, places=9)
 
         shifted_cand = [
             {
@@ -79,6 +81,8 @@ class TestPromptsAndMetrics(unittest.TestCase):
         shifted = compute_topk_kl(ref, shifted_cand)
         self.assertEqual(shifted["greedy_matches"], 0)
         self.assertGreater(shifted["mean_kl"], 0.1)
+        self.assertGreater(shifted["step0_mean_kl"], 0.1)
+        self.assertAlmostEqual(shifted["step0_mean_kl"], shifted["step0_max_kl"], places=9)
 
     def test_validate_result_schema(self) -> None:
         valid = {

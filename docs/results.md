@@ -12,6 +12,10 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 | `rung0-vulkan-q4km-f16kv` | `vulkan` | `f16` | 58.86 | 57.49 | — | 71.02 | 40.76 | — | — | — | `30.39 / 64.66 / 76.88` | 67.53 (prose) |
 | `rung1a-erisinky-hip-slow` | `erisinky-hip-slow` | `f16` | 17.10 (p23) | — | — | — | — | — | — | — | — | 25.67 (engine) |
 | `rung1c-erisinky-hip-fast` | `erisinky-hip-fast` | `f16` | 17.20 (p23) | — | — | — | — | — | — | — | — | 23.42 (engine) |
+| `rung1d-erisinky-hip-slow-vram18` | `erisinky-hip-slow` | `f16` | 15.20 (p23) | — | — | — | — | — | — | — | — | 26.20 (engine) |
+| `rung2a_makdok_hip_f16kv_win` | `rocm` | `f16` | 4216.37 | 2243.83 | 3916.27 | 111.18 | 100.23 | 97.83 | — | — | `107.70 / 272.89 / 375.76` | 106.96 (server) |
+| `rung2b_makdok_hip_q8k_q4v_win` | `rocm` | `q8_0/q4_0` | 4223.85 | 2283.86 | 3822.06 | 107.44 | 98.99 | 99.07 | 94.74 | 87.50 | `105.40 / 271.58 / 371.30` | 105.63 (server) |
+| `rung2c_makdok_hip_dspark_win` | `rocm` | `q8_0/q4_0` | — | — | — | — | — | — | — | — | — | 173.97 (server) |
 
 ## Tier 1 & Tier 3 — Parity, Needle Recall, Cold TTFT, Anti-Looping & Resource Envelope
 
@@ -23,6 +27,17 @@ Auto-generated from `results/rung*.json` by `python bench/render_results.py`.
 | `rung0-vulkan-q4km-f16kv` | `262/320` | `4.448e+00` | `4k`: 0/3 (2.56s) | `0 (0)` | 22404 MiB (+17808) | 2156 MiB | 1727 MiB (+1109) | 19170 MiB |
 | `rung1a-erisinky-hip-slow` | `39/39 (haiku)` | `—` | `8k`: 1/1 (140.98s) | `0 (0)` | 22296 MiB (+17278) | 2264 MiB | 2226 MiB (+1624) | 17520 MiB |
 | `rung1c-erisinky-hip-fast` | `39/39 (haiku + spec OK)` | `—` | `8k`: 1/1 | `0 (0)` | 22225 MiB (+17173) | 2335 MiB | 2247 MiB (+1645) | 18168 MiB |
+| `rung1d-erisinky-hip-slow-vram18` | `39/39 (haiku)` | `—` | `8k`: 1/1 (299.22s) | `0 (0)` | 22334 MiB (+17299) | 2226 MiB | 2205 MiB (+1599) | 17496 MiB |
+| `rung2a_makdok_hip_f16kv_win` | `57/320` | `9.213e-01` | `8k`: 5/5 (2.33s)<br>`16k`: 5/5 (4.57s) | `0 (0)` | 21653 MiB (+17802) | 2907 MiB | 725 MiB (+126) | 15264 MiB |
+| `rung2b_makdok_hip_q8k_q4v_win` | `183/320` | `3.349e-01` | `8k`: 5/5 (2.40s)<br>`16k`: 5/5 (4.77s)<br>`32k`: 5/5 (9.84s) | `0 (0)` | 22160 MiB (+18344) | 2400 MiB | 2309 MiB (+1797) | 15370 MiB |
+| `rung2c_makdok_hip_dspark_win` | `190/320` | `3.347e-01` | `8k`: 3/3 (2.47s)<br>`16k`: 3/3 (4.94s)<br>`32k`: 3/3 (10.04s) | `0 (0)` | 21871 MiB (+18084) | 2689 MiB | 752 MiB (+241) | 15200 MiB |
+
+## Cartridge & Slot-Cache Benchmarks (Warm-State Reuse)
+
+| Run ID | Case | Cold TTFT (`tok/s`) | Save (`ms`, `KiB/tok`) | RAM Restore (`ms`, `Speedup`) | Disk Restore Total (`ms`, `Speedup`) | Greedy Exact Match | Needle (`Cold/RAM/Disk`) |
+|---|---|---:|---:|---:|---:|---:|---|
+| `rung2d_makdok_slot_cartridge_win` | `8k` (7289 tok) | 2667.4 ms (2732.6) | 373.4 ms (80.81 KiB/t) | 115.4 ms (23.1x) | 468.1 ms (5.7x) | `NO` | `PASS/PASS/PASS` |
+| `rung2d_makdok_slot_cartridge_win` | `32k` (28691 tok) | 10057.5 ms (2852.7) | 556.8 ms (30.46 KiB/t) | 118.2 ms (85.1x) | 669.3 ms (15.0x) | `NO` | `PASS/PASS/PASS` |
 
 ## External Published Reference Context (Different Hardware & Configs)
 

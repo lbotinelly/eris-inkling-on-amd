@@ -150,3 +150,25 @@ INKLING_FATTN_VEC_GQA3_MAX_B=1
   - **Option A — Native Windows HIP SDK (`-DGGML_HIP=ON -DAMDGPU_TARGETS=gfx1100`):** Directly tests Windows WDDM behavior (including `construct-llama-hive`'s staging-ring workaround) and keeps everything native, but requires porting `construct-llama-hive` CUDA patches (`inkling-fuse.cuh`, `inkling-wht.cuh`, `fattn-vec.cuh`, `wht_kernels.cu`, `kv_arena`) to HIP and installing AMD HIP SDK + MSVC/Ninja/CMake.
   - **Option B — WSL2 Ubuntu + ROCm:** Lets us build and run `jakemannix/erisinky` (`multi-backend`) immediately on `gfx1100` using Linux `libamdhip64.so` + `hiprtc` (since `erisinky` targets Linux `.so` loading) and also run `llama.cpp` ROCm without Windows WDDM overhead.
 - **Storage layout reminder:** Place downloaded GGUFs (`~15–16 GiB`), `llama.cpp` / `erisinky` build artifacts, and any `19 GiB` Tier-2 NVMe pool files on `C:` (`228 GB` free) or `F:` (`132 GB` free), keeping `E:` (`42.3 GB` free) clean.
+
+---
+
+## 6. `inklab` Context, `Makdok/llama.cpp-inkling2-amd` & Cartridges Evaluation (`2026-12-06`)
+
+### `Makdok/llama.cpp-inkling2-amd` (`inkling2-amd` branch)
+Discovered via `inklab`'s research notebook (`S25`): <https://github.com/Makdok/llama.cpp-inkling2-amd> (pushed `2026-11-24`, `inkling2-amd` branch) — an AMD RDNA3 (`gfx1100`) `llama.cpp` fork targeting Inkling-2-Mini on a 24 GB RX 7900 XTX (`~3,000 tok/s` prefill, `~110 tok/s` decode, up to `262,144` ctx claimed):
+- `255dc78` / `4c4f621`: Far mode of `FLASH_ATTN_EXT_BANDED` on the HIP WMMA flash-attention kernel + Inkling-2 attention with device-built masks.
+- `4508a9b`: Fused kernels for the small-op patterns of Inkling 2 (`ggml-cuda`/HIP).
+- `250ca7f`: Cheaper DSpark drafting for Inkling 2.
+- `5da3964` / `5ca79e3`: Staged input uploads on ROCm, no GPU wait before a CPU split, and device compute-buffer headroom in `ggml-alloc`.
+- `73e0d6b` / `f105a11`: Multi-slot Inkling 2 conversations + optional prompt-cache save when a slot would lose a long tail.
+
+### `inklab` Windows HIP Findings (`docs/eris-radeon-reproduction.md`)
+- `INK_KERNEL_FLAGS=-ffp-contract=off` eliminates the `1e-7` FMA rounding discrepancy in `erisinky`'s `gpu-selftest` (`12/12 PASS` instead of `11/12` on `tensor matmul (simdgroup)`).
+- `INK_VRAM=18` and `INK_CHUNK=64` prevent `erisinky` from over-allocating its `xpool` budget over an active Windows desktop VRAM reservation (avoiding WDDM Shared GPU Memory paging).
+
+### Cartridges Evaluation (Is It Worth Pursuing?)
+`inklab` (`E00`–`E16`) separates two distinct forms of reusable neural state:
+1. **Zero-RoPE KV Cartridges (`.ikv` / `WHT-KV4` / `kv_arena` / slot tail cache):** **High priority & immediately worthwhile.** Because Inkling-2-Mini's 8 global layers lack RoPE (and 40 layers are 1,024-tok sliding windows), pre-compiled file/session KV cartridges (`8.25 KiB/tok` in `WHT-KV4` + `26.25 MiB` SWA tail) can be parked in DRAM/NVMe and injected in `<100 ms` vs. `4–21+ s` cold prefill at `8k–32k+` (with `5.58x` lower KL than `Q4_0` reported by `construct-llama-hive`).
+2. **Recurrent Hidden-State / Activation Writeback (`inklab` Phase 3–4, `Plato's Key`):** `inklab` verified bit-exact state capture/writeback at recurrent boundaries (`l_out-35` / `L17`), showing loop states are steerable, though cross-session fact transfer via hidden states remains exploratory research rather than a turnkey inference speedup. Our effort prioritizes **KV cartridges** + `llama.cpp` slot/arena caching.
+
