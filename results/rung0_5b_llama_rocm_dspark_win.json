@@ -1,0 +1,177 @@
+{
+  "meta": {
+    "run_id": "rung0_5b-rocm-q4km-q4kv-dspark",
+    "backend": "rocm",
+    "model_name": "Inkling-2-Mini-Q4_K_M.gguf",
+    "model_size_bytes": 17478094048,
+    "model_sha256_head": "2004ceffd305b65d",
+    "ctx_size": 16384,
+    "kv_type": "q4_0",
+    "flash_attn": "on",
+    "spec_type": "draft-dspark",
+    "spec_draft_model": "dspark-Inkling-2-Mini-BF16-mainline.gguf",
+    "spec_draft_n_max": 5,
+    "timestamp_utc": "2026-12-06T05:59:02.223638+00:00"
+  },
+  "hardware": {
+    "os": "Microsoft Windows 11 Pro",
+    "driver": "32.0.32029.2010",
+    "os_build": "26300",
+    "ram_gib": 63.82,
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "python": "3.14.7",
+    "llama_version": "built with Clang 22.1.8 for Windows x86_64",
+    "devices_output": "Available devices:\n  ROCm0: AMD Radeon RX 7900 XTX (24560 MiB, 24410 MiB free)\n\nggml_cuda_init: found 1 ROCm devices (Total VRAM: 24560 MiB):\n  Device 0: AMD Radeon RX 7900 XTX, gfx1100 (0x1100), VMM: no, Wave Size: 32, VRAM: 24560 MiB\nload_backend: loaded ROCm backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-hip.dll\nload_backend: loaded RPC backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-rpc.dll\nload_backend: loaded CPU backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-cpu-alderlake.dll\nload_backend: loaded ROCm backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-hip.dll\nload_backend: loaded RPC backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-rpc.dll\nload_backend: loaded CPU backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-rocm\\ggml-cpu-alderlake.dll",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "prompt_count": 10,
+      "steps_per_prompt": 32,
+      "has_logprobs": true,
+      "vs_reference": {
+        "reference_file": "ref_vanilla_rocm_fp16kv.json",
+        "greedy_matches": 119,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.371875,
+        "kl_steps": 320,
+        "mean_kl": 15.93620861228644,
+        "max_kl": 27.631021114730967
+      },
+      "samples": [
+        {
+          "id": "haiku_sea",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks for a haiku about the sea. Need produce final only. Need ensure haiku form: 5-7-5 syllables"
+        },
+        {
+          "id": "python_quicksort",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants a concise Python function `dedupe_preserve_order(items)` without external libraries. Need provide code. Need ensure concise."
+        },
+        {
+          "id": "math_modular",
+          "tokens_predicted": 32,
+          "content_preview": "We need answer math. Need compute carefully.\n\nExpression: (17 * 23 + 41) mod 13.\n17*23 = 17"
+        },
+        {
+          "id": "json_extract",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants strict JSON extraction from a sentence. Need extract name, gpu, vram_gb. Sentence: \"Leo runs Inkling"
+        },
+        {
+          "id": "sql_window",
+          "tokens_predicted": 32,
+          "content_preview": "\n\n```sql\nSELECT user_id, created_at, payload\nFROM (\n    SELECT user_id, created_at, payload,\n        "
+        },
+        {
+          "id": "systems_rocm",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"In two short sentences, explain why Wave32 matters for small-GEMV GPU kernels on RDNA3.\" Need"
+        },
+        {
+          "id": "rust_enum",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants a tiny Rust enum with three variants and a method. Need provide code. Ensure correct syntax. Enum KvTier { Gpu, Dram,"
+        },
+        {
+          "id": "logic_puzzle",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: Alice is taller than Bob. Carol is shorter than Bob. Who is shortest? Need answer one sentence.\n\nLet's reason:"
+        },
+        {
+          "id": "regex_semver",
+          "tokens_predicted": 32,
+          "content_preview": "The regex is:\n\n`^(0|[1-9][0-9]*)\\.(0|[1-9]"
+        },
+        {
+          "id": "kv_summary",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"Summarize in three bullet points why Zero-RoPE global attention allows cached KV blocks to be relocated across positions.\" Need"
+        }
+      ]
+    },
+    "t1b_needle": {
+      "8k": {
+        "passed": 3,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-8K-1742",
+            "tokens_evaluated": 7351,
+            "passed": true,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"C",
+            "prompt_ms": 4689.762,
+            "prompt_per_second": 1567.4569413117342,
+            "predicted_per_second": 63.59033006385571,
+            "wall_s": 6.711
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-8K-2742",
+            "tokens_evaluated": 7335,
+            "passed": true,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"C",
+            "prompt_ms": 4590.708,
+            "prompt_per_second": 1597.7927587640077,
+            "predicted_per_second": 62.864284918759054,
+            "wall_s": 6.67
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-8K-3742",
+            "tokens_evaluated": 7338,
+            "passed": true,
+            "response_preview": "The passkey is NEEDLE-8K-3742.\n\n</think>\n\nNEEDLE-8K-3742The user asks to extract exact verification passkey hidden in op",
+            "prompt_ms": 4550.62,
+            "prompt_per_second": 1612.5275237220424,
+            "predicted_per_second": 61.87425397676061,
+            "wall_s": 6.663
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": 1024,
+      "predicted_per_second": 46.30636152992416,
+      "word_count": 677,
+      "total_8grams": 670,
+      "exact_dup8": 0,
+      "near_dup8": 10,
+      "text_preview": "\nThe lighthouse keeper\u2019s life in the late nineteenth century was a solitary, demanding rhythm dictated by light, weather, and isolation. These keepers did more than simply light lamps; they became custodians of coastal navigation, responsib"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [],
+    "t2b_batched_bench": [],
+    "t2c_cold_prefill_ttft": {
+      "8k": {
+        "mean_prompt_ms": 4610.36,
+        "mean_prompt_tok_s": 1592.59
+      }
+    },
+    "t2_server_decode": {
+      "tokens_evaluated": 61,
+      "tokens_predicted": 256,
+      "prompt_per_second": 402.87427680765063,
+      "predicted_per_second": 75.5521976801031,
+      "prompt_ms": 151.412,
+      "predicted_ms": 3375.15
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 5057.49,
+    "peak_dedicated_vram_mib": 23661.71,
+    "delta_vram_mib": 18604.22,
+    "min_free_vram_mib": 898.29,
+    "baseline_shared_gpu_mem_mib": 603.25,
+    "peak_shared_gpu_mem_mib": 1613.77,
+    "delta_shared_gpu_mem_mib": 1010.52,
+    "peak_host_rss_mib": 19415.73,
+    "samples": 63
+  }
+}

@@ -1,0 +1,272 @@
+{
+  "meta": {
+    "run_id": "rung0-vulkan-q4km-f16kv",
+    "backend": "vulkan",
+    "model_name": "Inkling-2-Mini-Q4_K_M.gguf",
+    "model_size_bytes": 17478094048,
+    "model_sha256_head": "2004ceffd305b65d",
+    "ctx_size": 20480,
+    "kv_type": "f16",
+    "flash_attn": "on",
+    "timestamp_utc": "2026-12-06T05:39:28.643313+00:00"
+  },
+  "hardware": {
+    "driver": "32.0.32029.2010",
+    "os": "Microsoft Windows 11 Pro",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "os_build": "26300",
+    "ram_gib": 63.82,
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "python": "3.14.7",
+    "llama_version": "built with Clang 22.1.8 for Windows x86_64",
+    "devices_output": "Available devices:\n  Vulkan0: AMD Radeon RX 7900 XTX (24560 MiB, 23748 MiB free)\n\nload_backend: loaded RPC backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-rpc.dll\nggml_vulkan: Found 1 Vulkan devices:\nggml_vulkan: 0 = AMD Radeon RX 7900 XTX (AMD proprietary driver) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 1 | fp4: 0 | warp size: 64 | shared memory: 32768 | int dot: 1 | matrix cores: KHR_coopmat\nload_backend: loaded Vulkan backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-vulkan.dll\nload_backend: loaded CPU backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-cpu-alderlake.dll\nload_backend: loaded RPC backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-rpc.dll\nload_backend: loaded Vulkan backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-vulkan.dll\nload_backend: loaded CPU backend from E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\tools\\bin\\llama-b13024-vulkan\\ggml-cpu-alderlake.dll",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "prompt_count": 10,
+      "steps_per_prompt": 32,
+      "has_logprobs": true,
+      "vs_reference": {
+        "reference_file": "ref_vanilla_rocm_fp16kv.json",
+        "greedy_matches": 262,
+        "total_tokens": 320,
+        "greedy_match_rate": 0.81875,
+        "kl_steps": 320,
+        "mean_kl": 4.447785556169103,
+        "max_kl": 27.631019200126968
+      },
+      "samples": [
+        {
+          "id": "haiku_sea",
+          "tokens_predicted": 32,
+          "content_preview": "\nThe waves crash softly,\nFoam drifts like whispered secrets,\nSalt air fills the sky.\n\nThat's a nice haiku"
+        },
+        {
+          "id": "python_quicksort",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants a concise Python function `dedupe_preserve_order(items)` without external libraries. Need provide code. Need think"
+        },
+        {
+          "id": "math_modular",
+          "tokens_predicted": 32,
+          "content_preview": "We need answer math. Need compute step by step. Let's compute carefully.\n17*23 = 17*20 +17*3 =340"
+        },
+        {
+          "id": "json_extract",
+          "tokens_predicted": 32,
+          "content_preview": "The user wants strict JSON extraction from a sentence. Need identify name, gpu, vram_gb. Sentence: \"Leo runs Inkling"
+        },
+        {
+          "id": "sql_window",
+          "tokens_predicted": 32,
+          "content_preview": "The following SQL query uses the ROW_NUMBER() window function to pick the latest event per user_id from the events table:\n\n```sql\nSELECT user"
+        },
+        {
+          "id": "systems_rocm",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"In two short sentences, explain why Wave32 matters for small-GEMV GPU kernels on RDNA3.\" Need"
+        },
+        {
+          "id": "rust_enum",
+          "tokens_predicted": 32,
+          "content_preview": "The following is a tiny Rust enum with a `label` method:\n\n```rust\nenum KvTier {\n    Gpu,\n    Dram,"
+        },
+        {
+          "id": "logic_puzzle",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: Alice is taller than Bob. Carol is shorter than Bob. Who is shortest? Need answer one sentence. Need reason: Alice"
+        },
+        {
+          "id": "regex_semver",
+          "tokens_predicted": 32,
+          "content_preview": "The regex is:\n\n`^(0|[1-9][0-9]*)\\.(0|[1-9]"
+        },
+        {
+          "id": "kv_summary",
+          "tokens_predicted": 32,
+          "content_preview": "The user asks: \"Summarize in three bullet points why Zero-RoPE global attention allows cached KV blocks to be relocated across positions."
+        }
+      ]
+    },
+    "t1b_needle": {
+      "4k": {
+        "passed": 0,
+        "total": 3,
+        "runs": [
+          {
+            "depth_frac": 0.1,
+            "needle_code": "NEEDLE-4K-1742",
+            "tokens_evaluated": 3632,
+            "passed": false,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"C",
+            "prompt_ms": 3120.568,
+            "prompt_per_second": 1163.8906763127738,
+            "predicted_per_second": 63.776691059536574,
+            "wall_s": 3.637
+          },
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-4K-2742",
+            "tokens_evaluated": 3615,
+            "passed": false,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"C",
+            "prompt_ms": 2257.348,
+            "prompt_per_second": 1601.4367301807254,
+            "predicted_per_second": 63.5541532639158,
+            "wall_s": 2.834
+          },
+          {
+            "depth_frac": 0.9,
+            "needle_code": "NEEDLE-4K-3742",
+            "tokens_evaluated": 3603,
+            "passed": false,
+            "response_preview": "The user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"C",
+            "prompt_ms": 2295.613,
+            "prompt_per_second": 1569.5154191930435,
+            "predicted_per_second": 62.701758076390966,
+            "wall_s": 2.864
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": 1024,
+      "predicted_per_second": 67.5281623131465,
+      "word_count": 661,
+      "total_8grams": 654,
+      "exact_dup8": 0,
+      "near_dup8": 0,
+      "text_preview": "The Fresnel lens is not merely a glass cylinder; it is a chronological archive of light, a ridged geode of calibrated precision...\n\n[End of Essay]The user asks for a detailed original 1,200-word essay on coastal lighthouse keepers in late n"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [
+      {
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 58.86206,
+        "stddev_ts": 3.20942,
+        "avg_ns": 8715393066,
+        "type_k": "f16",
+        "type_v": "f16",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 71.023479,
+        "stddev_ts": 0.410211,
+        "avg_ns": 1802260900,
+        "type_k": "f16",
+        "type_v": "f16",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 57.488818,
+        "stddev_ts": 0.0,
+        "avg_ns": 35624319100,
+        "type_k": "f16",
+        "type_v": "f16",
+        "flash_attn": 1
+      },
+      {
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 40.75559,
+        "stddev_ts": 0.0,
+        "avg_ns": 3140673500,
+        "type_k": "f16",
+        "type_v": "f16",
+        "flash_attn": 1
+      }
+    ],
+    "t2b_batched_bench": [
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 1,
+        "n_kv": 384,
+        "t_pp": 4.794916,
+        "speed_pp": 53.389881,
+        "t_tg": 4.21185,
+        "speed_tg": 30.390446,
+        "t": 9.006766,
+        "speed": 42.634613
+      },
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 4,
+        "n_kv": 1536,
+        "t_pp": 17.030483,
+        "speed_pp": 60.127476,
+        "t_tg": 7.917884,
+        "speed_tg": 64.663742,
+        "t": 24.948368,
+        "speed": 61.567154
+      },
+      {
+        "n_kv_max": 4096,
+        "n_batch": 2048,
+        "n_ubatch": 512,
+        "flash_attn": 1,
+        "is_pp_shared": 0,
+        "n_gpu_layers": 99,
+        "n_threads": 12,
+        "n_threads_batch": 12,
+        "pp": 256,
+        "tg": 128,
+        "pl": 8,
+        "n_kv": 3072,
+        "t_pp": 31.968231,
+        "speed_pp": 64.063599,
+        "t_tg": 13.319842,
+        "speed_tg": 76.877785,
+        "t": 45.288074,
+        "speed": 67.832428
+      }
+    ],
+    "t2c_cold_prefill_ttft": {
+      "4k": {
+        "mean_prompt_ms": 2557.84,
+        "mean_prompt_tok_s": 1444.95
+      }
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 4596.11,
+    "peak_dedicated_vram_mib": 22404.09,
+    "delta_vram_mib": 17807.97,
+    "min_free_vram_mib": 2155.91,
+    "baseline_shared_gpu_mem_mib": 617.2,
+    "peak_shared_gpu_mem_mib": 1726.65,
+    "delta_shared_gpu_mem_mib": 1109.45,
+    "peak_host_rss_mib": 19170.08,
+    "samples": 329
+  }
+}

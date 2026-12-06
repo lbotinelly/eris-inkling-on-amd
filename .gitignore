@@ -1,0 +1,18 @@
+# Local large artifacts & binaries (never commit)
+models/
+tools/bin/
+work/
+*.gguf
+*.safetensors
+*.zip
+*.tar.gz
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Local config
+.hive-local.json

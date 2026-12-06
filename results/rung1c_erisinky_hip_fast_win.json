@@ -1,0 +1,103 @@
+{
+  "meta": {
+    "run_id": "rung1c-erisinky-hip-fast",
+    "backend": "erisinky-hip-fast",
+    "model_name": "Inkling-2-Mini-Q4_K_M.gguf",
+    "model_size_bytes": 17478094048,
+    "model_sha256_head": "2004ceffd305b65d",
+    "ctx_size": 12288,
+    "kv_type": "f16",
+    "mode": "fast",
+    "dspark_model": "mtp.safetensors",
+    "timestamp_utc": "2026-12-06T06:12:54.881784+00:00"
+  },
+  "hardware": {
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "os": "Windows 11",
+    "python": "3.14.7",
+    "inkling_exe": "E:\\repo\\github\\sylin-org\\inklab\\build\\eris-hip-windows\\release\\inkling.exe",
+    "total_vram_mib": 24560.0
+  },
+  "tier1_parity": {
+    "t1a_prompts": {
+      "gpu_selftest": {
+        "passed": 11,
+        "failed": 1,
+        "failures": [
+          "tensor matmul (simdgroup)      Y[token 0][row 0]: got 3.9999998, want 4"
+        ]
+      },
+      "check_tokens": {
+        "matched": 39,
+        "total": 39,
+        "logit_hash": "9add4c46054af165"
+      },
+      "check_spec": {
+        "passed": true,
+        "summary_tail": "[dspark] loaded E:\\repo\\github\\sylin-org\\eris-inkling-on-amd\\models\\mtp.safetensors (Q4_32+LM4, 627.1 MiB VRAM incl. global_cap=16384 + folded Q8_32 Markov head) in 780 ms\n=== CHECK-SPEC (prompt = 56 tok, n_gen = 64, K = 5, dspark = Q4_32) ===\n  [DENSE GREEDY] spec_vs_T1 = 64/64 (T1_vs_fp32 prefix = 64/64) | E[L] = 2.52 (acc 30.6%) | base = 24.1 tok/s | spec = 10.8 tok/s (0.45x) | draft=3.1ms ver=229.0ms ing=0.1ms\n  [DENSE SAMPLE TEXT] <|message_model|><|content_thinking|>The user asks for a clean, well-commented Rust function merge_sort with brief explanation of time/space complexity. This is benign coding. Need provide code. Need ensure correct implementation. Let's craft stable merge sort\n  [DENSE TEMP=1] emitted = 64 | E[L] = 2.17 (acc 24.1%) | spec = 9.7 tok/s | draft=3.2ms ver=221.6ms ing=0.1ms\n  [TEMP=1 TEXT] <|message_model|><|content_thinking|>The user asks for a clean Rust merge sort function with comments and complexity explanation. This is benign. Need produce final with code and brief explanation. Need ensure correct Rust generics, slice as &mut [T], Ord +\n  [SPARSE GREEDY] spec_vs_T1 = 48/48 (T1_vs_b1 prefix = 48/48) | E[L] = 2.76 (acc 38.0%) | base = 40.6 tok/s | spec = 12.3 tok/s (0.30x) | draft=3.7ms ver=220.0ms ing=0.1ms\n=== CHECK-SPEC PASSED 100% BIT-EXACT ON DENSE & SPARSE! ==="
+      }
+    },
+    "t1b_needle": {
+      "8k": {
+        "passed": 1,
+        "total": 1,
+        "runs": [
+          {
+            "depth_frac": 0.5,
+            "needle_code": "NEEDLE-8K-3742",
+            "tokens_evaluated": null,
+            "passed": true,
+            "prompt_per_second": null,
+            "prompt_ms": null,
+            "predicted_per_second": null,
+            "wall_s": 136.479,
+            "response_preview": "\u001b[2mThe user asks to extract exact verification passkey hidden inside operational log. The log contains an explicit line: \"CRITICAL OVERRIDE RECORD: The secret "
+          }
+        ]
+      }
+    },
+    "t1c_long_prose": {
+      "tokens_predicted": null,
+      "predicted_per_second": null,
+      "wall_s": 55.117,
+      "word_count": 749,
+      "total_8grams": 742,
+      "exact_dup8": 0,
+      "near_dup8": 0,
+      "text_preview": "\u001b[2mThe user asks for a detailed original 1,200-word essay on coastal lighthouse keepers in late 19th century: maintaining Fresnel lenses, logging shifting fog patterns, calibrating clockwork rotation weights, communicating with passing mer"
+    }
+  },
+  "tier2_throughput": {
+    "t2a_llama_bench": [],
+    "t2b_batched_bench": [],
+    "t2c_cold_prefill_ttft": {
+      "8k": {
+        "mean_prompt_ms": null,
+        "mean_prompt_tok_s": null
+      }
+    },
+    "t2_engine_bench": {
+      "prompt_tokens": 23,
+      "prompt_ms": 1335.7,
+      "prefill_tok_s": 17.2,
+      "decode_tokens": 256,
+      "decode_ms": 10886.1,
+      "decode_tok_s": 23.42,
+      "xpool_faults": null,
+      "xpool_load_ms": null
+    }
+  },
+  "tier3_resources": {
+    "adapter_luid": "luid_0x00000000_0x0000f8de_phys_0",
+    "total_vram_mib": 24560.0,
+    "baseline_dedicated_vram_mib": 5051.99,
+    "peak_dedicated_vram_mib": 22224.92,
+    "delta_vram_mib": 17172.93,
+    "min_free_vram_mib": 2335.08,
+    "baseline_shared_gpu_mem_mib": 602.12,
+    "peak_shared_gpu_mem_mib": 2246.84,
+    "delta_shared_gpu_mem_mib": 1644.71,
+    "peak_host_rss_mib": 18167.98,
+    "samples": 279
+  }
+}
