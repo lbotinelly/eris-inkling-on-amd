@@ -300,7 +300,6 @@ def _run_two_tier_wht_pool() -> dict[str, Any]:
         "dram_requested_tokens": 180_000,
         "dram_actual_tokens": dram_worker.get("tokens") or dram_worker.get("n_tokens"),
         "swap_dram_worker_ms": round(dram_worker["elapsed_ms"], 2),
-        "swap_240k_dram_ms": round(dram_worker["elapsed_ms"], 2),
         "swap_100k_nvme_ms": round(nvme_100["elapsed_ms"], 2),
         "nvme_100k_actual_tokens": nvme_100.get("tokens") or nvme_100.get("n_tokens"),
         "swap_240k_nvme_ms": round(nvme_240["elapsed_ms"], 2),
@@ -314,6 +313,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Benchmark WHT-KV4, kv_arena swaps, and 3.12M warm pool on HIP.")
     ap.add_argument("--bin-dir", type=Path, default=Path("work/llama-hive/build-hip/bin"))
     ap.add_argument("--model", type=Path, default=Path("models/Inkling-2-Mini-IQ4_NL-requant.gguf"))
+    ap.add_argument("--adapter-luid", default=None)
     ap.add_argument("--out", type=Path, default=Path("results/rung4b_hive_cartridges_hip_win.json"))
     args = ap.parse_args()
 
@@ -332,7 +332,7 @@ def main() -> int:
     arena_exe = args.bin_dir / "kv_arena_cli.exe"
     hw = _collect_hardware_info(bench_exe, env)
 
-    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
+    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0, adapter_luid=args.adapter_luid) as monitor:
         print("[rung4b] 1/3 Running ikv_wht_cli (WHT-KV4 + HIP 2-bit page scan)...", flush=True)
         wht_summary = _run_ikv_wht(ikv_exe, args.model, env, monitor)
         print(
@@ -374,7 +374,7 @@ def main() -> int:
     print("[rung4b] 3/3 Running 3.12M TwoTierWhtPool benchmark...", flush=True)
     pool_summary = _run_two_tier_wht_pool()
     print(
-        f"[rung4b]   pool {pool_summary['unique_tokens']} tok: DRAM 240k={pool_summary['swap_240k_dram_ms']:.2f}ms, NVMe 100k={pool_summary['swap_100k_nvme_ms']:.2f}ms, NVMe 240k={pool_summary['swap_240k_nvme_ms']:.2f}ms, needle={pool_summary['needle_reconstruction_pct']}%",
+        f"[rung4b]   pool {pool_summary['unique_tokens']} tok: DRAM worker={pool_summary['swap_dram_worker_ms']:.2f}ms ({pool_summary['dram_actual_tokens']} tok), NVMe 100k={pool_summary['swap_100k_nvme_ms']:.2f}ms, NVMe 240k={pool_summary['swap_240k_nvme_ms']:.2f}ms, needle={pool_summary['needle_reconstruction_pct']}%",
         flush=True,
     )
 

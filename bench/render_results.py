@@ -55,9 +55,14 @@ def _format_effective_decode(d: dict[str, Any]) -> str:
 def _format_parity_cell(t1a: dict[str, Any]) -> tuple[str, str]:
     ref = t1a.get("vs_reference")
     if isinstance(ref, dict) and ref.get("total_tokens"):
-        match_str = f"{ref.get('greedy_matches', '—')}/{ref.get('total_tokens', '—')}"
-        kl_val = ref.get("step0_mean_kl") if ref.get("step0_mean_kl") is not None else ref.get("mean_kl")
-        kl_str = f"{kl_val:.3e}" if isinstance(kl_val, (int, float)) else "—"
+        provisional = "*" if ref.get("metric_version") != "v2_token_id_topk_surrogate" else ""
+        match_str = f"{ref.get('greedy_matches', '—')}/{ref.get('total_tokens', '—')}{provisional}"
+        if ref.get("step0_mean_kl") is not None:
+            kl_str = f"{float(ref['step0_mean_kl']):.3e} (step0){provisional}"
+        elif ref.get("mean_kl") is not None:
+            kl_str = f"{float(ref['mean_kl']):.3e} (seq-mean){provisional}"
+        else:
+            kl_str = "—"
         return match_str, kl_str
     ct = t1a.get("check_tokens")
     if isinstance(ct, dict):
@@ -133,7 +138,9 @@ def render_markdown(results_dir: Path) -> str:
             "",
             "## Tier 1 & Tier 3 — Parity, Needle Recall, Cold TTFT, Anti-Looping & Resource Envelope",
             "",
-            "| Run ID | Greedy Match | Mean KL | Needle Recall (Cold TTFT) | Prose `near_dup8` (`exact`) | Peak Ded. VRAM (`Delta`) | Min Free VRAM | Peak Shared Spill (`Delta`) | Peak RSS |",
+            "> **Historical / provisional notice (`*`):** Historical `rung*.json` parity entries marked `*` used earlier surface-text matching and/or cross-weight references before `BEN-01` token-ID traces. For the controlled matched-weight short-prompt WHT-128 fidelity check (`v2_token_id_topk_surrogate`), see the [Matched-Weight WHT-128 A/B table](#matched-weight-wht-128-on-vs-off-ab-iq4_nl-requant-token-id-metrics-ben-01ben-03) below.",
+            "",
+            "| Run ID | Greedy Match | KL (`step0` vs `seq-mean`) | Needle Recall (Cold TTFT) | Prose `near_dup8` (`exact`) | Peak Ded. VRAM (`Delta`) | Min Free VRAM | Peak Shared Spill (`Delta`) | Peak RSS |",
             "|---|---:|---:|---|---:|---:|---:|---:|---:|",
         ]
     )

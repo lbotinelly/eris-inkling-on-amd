@@ -100,19 +100,100 @@ def read_cartridge_meta(cart_dir: Path, stem: str) -> dict[str, Any] | None:
     return json.loads(meta_path.read_text(encoding="utf-8"))
 
 
+def _file_sha256_if_local(path_str: Any) -> str | None:
+    if not path_str:
+        return None
+    p = Path(str(path_str))
+    if not p.is_file():
+        return None
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from bench.provenance import file_sha256_cached
+
+    return file_sha256_cached(p)
+
+
 def _query_server_props(url: str) -> dict[str, Any] | None:
-    """Fetch best-effort model/context properties from a running llama-server /props endpoint."""
+    """Fetch best-effort model/context/build properties from a running llama-server /props endpoint."""
     try:
         props = http_json(f"{url}/props", timeout=5.0)
         if not isinstance(props, dict):
             return None
         dgs = props.get("default_generation_settings") or {}
+        model_path = props.get("model_path")
         return {
-            "model_path": props.get("model_path"),
+            "model_path": model_path,
+            "model_alias": props.get("model_alias"),
+            "model_sha256": _file_sha256_if_local(model_path),
             "n_ctx": dgs.get("n_ctx") or props.get("n_ctx"),
+            "build_info": props.get("build_info"),
+            "total_slots": props.get("total_slots"),
+            "kv_type_k": props.get("kv_type_k") or dgs.get("kv_type_k"),
+            "kv_type_v": props.get("kv_type_v") or dgs.get("kv_type_v"),
         }
     except Exception:
         return None
+
+
+def check_cartridge_compatibility(
+    cart_dir: Path,
+    stem: str,
+    url: str,
+    *,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Verify saved cartridge manifest against live /props before modifying a slot."""
+    meta = read_cartridge_meta(cart_dir, stem)
+    meta_props = meta.get("server_props") if isinstance(meta, dict) else None
+    if not isinstance(meta, dict) or not isinstance(meta_props, dict) or not meta_props.get("model_path"):
+        print(f"[cartridge] Note: no model compatibility manifest in '{stem}.meta.json' (compatibility=unknown).", flush=True)
+        return {"status": "unknown", "meta": meta}
+
+    live_props = _query_server_props(url)
+    if live_props is None or not live_props.get("model_path"):
+        msg = (
+            f"Cannot verify compatibility for '{stem}': live server /props unavailable or missing model_path."
+        )
+        if force:
+            print(f"[cartridge] WARNING (--force): {msg}", flush=True)
+            return {"status": "forced_unknown", "meta": meta}
+        raise RuntimeError(msg)
+
+    reasons: list[str] = []
+    saved_sha = meta_props.get("model_sha256")
+    live_sha = live_props.get("model_sha256")
+    if saved_sha and live_sha:
+        if saved_sha != live_sha:
+            reasons.append(f"model SHA-256 differs ({saved_sha[:12]} != {live_sha[:12]})")
+    else:
+        saved_norm = os.path.normcase(str(meta_props["model_path"]))
+        live_norm = os.path.normcase(str(live_props["model_path"]))
+        if saved_norm != live_norm:
+            reasons.append(f"model path differs ('{meta_props['model_path']}' != '{live_props['model_path']}')")
+
+    saved_ctx = meta_props.get("n_ctx")
+    live_ctx = live_props.get("n_ctx")
+    n_saved = meta.get("n_saved")
+    if saved_ctx is not None and live_ctx is not None and int(saved_ctx) != int(live_ctx):
+        reasons.append(f"context size differs (saved n_ctx={saved_ctx}, live n_ctx={live_ctx})")
+    elif n_saved is not None and live_ctx is not None and int(n_saved) > int(live_ctx):
+        reasons.append(f"saved tokens ({n_saved}) exceed live server capacity (n_ctx={live_ctx})")
+
+    for field in ("build_info", "kv_type_k", "kv_type_v"):
+        sv = meta_props.get(field)
+        lv = live_props.get(field)
+        if sv and lv and str(sv) != str(lv):
+            reasons.append(f"{field} differs ({sv!r} != {lv!r})")
+
+    if reasons:
+        detail = "; ".join(reasons)
+        msg = f"Cartridge '{stem}' incompatible with live server before restore: {detail}."
+        if force:
+            print(f"[cartridge] WARNING (--force): {msg}", flush=True)
+            return {"status": "forced_mismatch", "reasons": reasons, "meta": meta}
+        raise RuntimeError(msg)
+
+    return {"status": "compatible", "meta": meta, "live_props": live_props}
 
 
 def _resolve_dir(p: Path) -> Path:
@@ -233,20 +314,20 @@ def cmd_save(args: argparse.Namespace) -> int:
     bin_path = cart_dir / filename
     file_bytes = bin_path.stat().st_size if bin_path.exists() else int(save_resp.get("n_written") or 0)
 
-    if read_cartridge_meta(cart_dir, stem) is None:
-        write_cartridge_meta(
-            cart_dir,
-            stem,
-            {
-                "name": stem,
-                "filename": filename,
-                "n_saved": n_saved,
-                "file_bytes": file_bytes,
-                "server_props": _query_server_props(url),
-                "note": f"raw slot {args.slot} snapshot",
-                "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            },
-        )
+    # Always refresh sidecar metadata on overwrite so stale prefix/manifest data cannot persist.
+    write_cartridge_meta(
+        cart_dir,
+        stem,
+        {
+            "name": stem,
+            "filename": filename,
+            "n_saved": n_saved,
+            "file_bytes": file_bytes,
+            "server_props": _query_server_props(url),
+            "note": f"raw slot {args.slot} snapshot",
+            "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        },
+    )
     print(
         f"[cartridge] Saved slot {args.slot} -> {bin_path} ({n_saved} tok, {file_bytes / 1048576.0:.2f} MiB) in {save_ms:.1f} ms"
     )
@@ -254,9 +335,11 @@ def cmd_save(args: argparse.Namespace) -> int:
 
 
 def cmd_load(args: argparse.Namespace) -> int:
+    cart_dir = _resolve_dir(args.dir)
     stem = sanitize_cartridge_name(args.name)
     filename = f"{stem}.bin"
     url = args.url.rstrip("/")
+    check_cartridge_compatibility(cart_dir, stem, url, force=bool(getattr(args, "force", False)))
     t0 = time.perf_counter()
     resp = http_json(f"{url}/slots/{args.slot}?action=restore", {"filename": filename}, timeout=300.0)
     restore_ms = float((resp.get("timings") or {}).get("restore_ms") or (time.perf_counter() - t0) * 1000.0)
@@ -291,19 +374,9 @@ def cmd_ask(args: argparse.Namespace) -> int:
             f"No saved prefix found for '{stem}'. Pass --file/--text or bake it first with `cartridge.py bake`."
         )
 
-    # Preflight compatibility check BEFORE touching the live server slot.
-    meta_props = meta.get("server_props") if isinstance(meta, dict) else None
-    if not isinstance(meta_props, dict) or not meta_props.get("model_path"):
-        print(f"[cartridge] Note: no model compatibility manifest in '{stem}.meta.json' (compatibility=unknown).", flush=True)
-    else:
-        live_props = _query_server_props(url)
-        if live_props and live_props.get("model_path"):
-            saved_name = Path(str(meta_props["model_path"])).name
-            live_name = Path(str(live_props["model_path"])).name
-            if saved_name != live_name:
-                raise RuntimeError(
-                    f"Cartridge '{stem}' model mismatch before restore: saved for '{saved_name}', live server has '{live_name}'."
-                )
+    # Shared preflight compatibility check BEFORE touching the live server slot.
+    if not args.no_load:
+        check_cartridge_compatibility(cart_dir, stem, url, force=bool(getattr(args, "force", False)))
 
     if not args.no_load:
         t0 = time.perf_counter()
@@ -497,7 +570,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_load = sub.add_parser("load", help="Restore <name>.bin into a live server slot.")
     p_load.add_argument("--name", required=True)
     p_load.add_argument("--slot", type=int, default=0)
+    p_load.add_argument("--dir", type=Path, default=Path("work/cartridges"))
     p_load.add_argument("--url", default="http://127.0.0.1:8080")
+    p_load.add_argument("--force", action="store_true", help="Proceed even if manifest compatibility fails or /props is unavailable.")
     p_load.set_defaults(func=cmd_load)
 
     p_erase = sub.add_parser("erase", help="Erase a live server slot's KV cache.")
@@ -515,6 +590,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--n-predict", type=int, default=128)
     p_ask.add_argument("--temperature", type=float, default=0.0)
     p_ask.add_argument("--no-load", action="store_true", help="Skip /slots/{slot}?action=restore (if already loaded).")
+    p_ask.add_argument("--force", action="store_true", help="Proceed even if manifest compatibility fails or /props is unavailable.")
     p_ask.add_argument("--dir", type=Path, default=Path("work/cartridges"))
     p_ask.add_argument("--url", default="http://127.0.0.1:8080")
     p_ask.set_defaults(func=cmd_ask)

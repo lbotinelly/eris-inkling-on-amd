@@ -215,7 +215,7 @@ def _launch_vanilla(
     return proc
 
 
-def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
+def run_demo_bench(out_path: Path, approx_tokens: int = 9500, adapter_luid: str | None = None) -> dict[str, Any]:
     prefix, _, prompt_q = build_character_prompts(approx_tokens=approx_tokens)
     bake_prompt = f"{prefix}Confirm with OK.<|end_message|><|message_assistant|>"
 
@@ -236,7 +236,7 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
 
     arms: dict[str, Any] = {}
     kitted_info: dict[str, Any] = {}
-    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
+    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0, adapter_luid=adapter_luid) as monitor:
         try:
             # 1. Vanilla Vulkan (no cartridge, streamed exact same prompt_q)
             print("[demo-bench] 1/4 Vanilla Vulkan (no cartridge, streamed)...", flush=True)
@@ -365,20 +365,25 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
                 monitor.add_pid(proc_b.pid)
                 _wait_server_ready("http://127.0.0.1:18113", proc_b)
 
+                # Single continuous client monotonic clock spanning /slots/0?action=restore through streamed response.
                 t_res = time.perf_counter()
                 res_resp = _http_json(
                     "http://127.0.0.1:18113/slots/0?action=restore",
                     {"filename": "kaelen.bin"},
                     timeout=300.0,
                 )
-                restore_ms = float((res_resp.get("timings") or {}).get("restore_ms") or (time.perf_counter() - t_res) * 1000.0)
+                client_restore_ms = (time.perf_counter() - t_res) * 1000.0
+                server_restore_ms = (res_resp.get("timings") or {}).get("restore_ms")
                 disk_resp = _http_stream_completion(
                     "http://127.0.0.1:18113/completion",
                     {"prompt": prompt_q, "n_predict": 192, "temperature": 0.0, "seed": 42, "cache_prompt": True, "id_slot": 0},
-                    extra_wait_ms=restore_ms,
+                    extra_wait_ms=client_restore_ms,
                     timeout=300.0,
                 )
-                arms["kitted_nvme_cartridge"] = _extract_completion_metrics(disk_resp, extra_wait_ms=restore_ms)
+                nvme_metrics = _extract_completion_metrics(disk_resp, extra_wait_ms=client_restore_ms)
+                nvme_metrics["client_restore_ms"] = round(client_restore_ms, 2)
+                nvme_metrics["server_restore_ms"] = round(float(server_restore_ms), 2) if server_restore_ms is not None else None
+                arms["kitted_nvme_cartridge"] = nvme_metrics
                 print(
                     f"  -> NVMe client_ttft={arms['kitted_nvme_cartridge']['client_ttft_ms']} ms, "
                     f"client_total={arms['kitted_nvme_cartridge']['client_total_ms']} ms",
@@ -401,13 +406,25 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
             "n_predict": 192,
             "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         },
-        "provenance": collect_provenance(
-            exe_path=Path(kitted_info["server_exe"]),
-            model_path=Path(kitted_info["model_path"]),
-            draft_path=Path(kitted_info["draft_path"]) if kitted_info.get("draft_path") else None,
-            command=cmd_a,
-            env=env_a,
-        ) if kitted_info else None,
+        "provenance": {
+            "vanilla_vulkan": collect_provenance(
+                exe_path=vanilla_vulkan,
+                model_path=vanilla_model,
+                env=rocm_sdk_env,
+            ),
+            "vanilla_rocm": collect_provenance(
+                exe_path=vanilla_rocm,
+                model_path=vanilla_model,
+                env=rocm_sdk_env,
+            ),
+            "kitted_companion": collect_provenance(
+                exe_path=Path(kitted_info["server_exe"]),
+                model_path=Path(kitted_info["model_path"]),
+                draft_path=Path(kitted_info["draft_path"]) if kitted_info.get("draft_path") else None,
+                command=cmd_a,
+                env=env_a,
+            ) if kitted_info else None,
+        },
         "arms": arms,
         "tier3_resources": monitor.summary(),
     }
@@ -420,9 +437,10 @@ def run_demo_bench(out_path: Path, approx_tokens: int = 9500) -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Benchmark Vanilla vs Kitted-Out Inkling on a ~9.5k character .md prompt.")
     ap.add_argument("--tokens", type=int, default=9500)
+    ap.add_argument("--adapter-luid", default=None)
     ap.add_argument("--out", type=Path, default=Path("results/demo_vanilla_vs_kitted_character_win.json"))
     args = ap.parse_args()
-    run_demo_bench(out_path=args.out, approx_tokens=args.tokens)
+    run_demo_bench(out_path=args.out, approx_tokens=args.tokens, adapter_luid=args.adapter_luid)
     return 0
 
 

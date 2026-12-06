@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from bench.provenance import collect_provenance, filter_relevant_env, sanitize_command
 from scripts import cartridge, serve_inkling
 
 
@@ -104,6 +105,122 @@ class TestServeInklingAndCartridge(unittest.TestCase):
             assert loaded is not None
             self.assertEqual(loaded["prefix"], prefix)
             self.assertEqual(loaded["n_saved"], 42)
+
+    def test_imp04_provenance_redacts_secrets_and_auth_flags(self) -> None:
+        filtered = filter_relevant_env(
+            {
+                "LLAMA_API_KEY": "review-sentinel-not-a-secret",
+                "LLAMA_ARG_API_KEY": "also-secret",
+                "LLAMA_ARG_CTX_SIZE": "131072",
+                "INKLING2_FAR_Q8_HEADS": "2",
+                "GGML_CUDA_DISABLE_GRAPHS": "1",
+            }
+        )
+        self.assertNotIn("LLAMA_API_KEY", filtered)
+        self.assertNotIn("LLAMA_ARG_API_KEY", filtered)
+        self.assertEqual(filtered["LLAMA_ARG_CTX_SIZE"], "131072")
+        self.assertEqual(filtered["INKLING2_FAR_Q8_HEADS"], "2")
+
+        sanitized, auth_flag = sanitize_command(
+            ["llama-server.exe", "--port", "8080", "--api-key", "secret-val", "--hf-token=hf_abc"]
+        )
+        self.assertTrue(auth_flag)
+        assert sanitized is not None
+        self.assertNotIn("secret-val", sanitized)
+        self.assertNotIn("hf_abc", " ".join(sanitized))
+        self.assertIn("<REDACTED>", sanitized)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_exe = Path(tmp) / "fake.exe"
+            fake_exe.write_bytes(b"exe")
+            prov = collect_provenance(
+                exe_path=fake_exe,
+                command=["llama-server.exe", "--api-key", "tok-123"],
+                env={"LLAMA_API_KEY": "review-sentinel-not-a-secret", "INKLING_LIVE_WHT_KV": "global"},
+            )
+            self.assertTrue(prov["authentication_configured"])
+            self.assertNotIn("LLAMA_API_KEY", prov["relevant_env"])
+            self.assertEqual(prov["relevant_env"], {"INKLING_LIVE_WHT_KV": "global"})
+            self.assertNotIn("tok-123", prov["command"])
+
+    def test_imp06_same_name_different_path_ctx_and_cmd_save_refresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cdir = Path(tmp)
+            prefix = cartridge.build_inkling_prefix("Harbor lore.")
+            cartridge.write_cartridge_meta(
+                cdir,
+                "kaelen",
+                {
+                    "name": "kaelen",
+                    "filename": "kaelen.bin",
+                    "prefix": prefix,
+                    "n_saved": 1024,
+                    "server_props": {
+                        "model_path": "/old/model.gguf",
+                        "n_ctx": 135168,
+                    },
+                },
+            )
+
+            calls: list[str] = []
+            orig_http = cartridge.http_json
+
+            def _mock_live_new(url: str, payload=None, timeout=600.0):
+                calls.append(url)
+                if url.endswith("/props"):
+                    return {
+                        "model_path": "/new/model.gguf",
+                        "default_generation_settings": {"n_ctx": 8192},
+                    }
+                return {}
+
+            cartridge.http_json = _mock_live_new
+            try:
+                # 1. Both cmd_load and cmd_ask must block before touching /slots/0?action=restore
+                load_args = cartridge.build_parser().parse_args(
+                    ["load", "--name", "kaelen", "--dir", str(cdir), "--url", "http://127.0.0.1:8080"]
+                )
+                with self.assertRaises(RuntimeError) as ctx_load:
+                    cartridge.cmd_load(load_args)
+                self.assertIn("model path differs", str(ctx_load.exception))
+                self.assertIn("context size differs", str(ctx_load.exception))
+                self.assertFalse(any("action=restore" in u for u in calls))
+
+                calls.clear()
+                ask_args = cartridge.build_parser().parse_args(
+                    ["ask", "--name", "kaelen", "--question", "Where?", "--dir", str(cdir), "--url", "http://127.0.0.1:8080"]
+                )
+                with self.assertRaises(RuntimeError):
+                    cartridge.cmd_ask(ask_args)
+                self.assertFalse(any("action=restore" in u for u in calls))
+
+                # 2. Missing live /props must also block restore unless --force is given
+                def _mock_no_props(url: str, payload=None, timeout=600.0):
+                    calls.append(url)
+                    if url.endswith("/props"):
+                        raise RuntimeError("props unavailable")
+                    return {}
+
+                calls.clear()
+                cartridge.http_json = _mock_no_props
+                with self.assertRaises(RuntimeError):
+                    cartridge.cmd_load(load_args)
+                self.assertFalse(any("action=restore" in u for u in calls))
+
+                # 3. Overwriting via cmd_save refreshes sidecar manifest and drops stale prefix
+                cartridge.http_json = _mock_live_new
+                (cdir / "kaelen.bin").write_bytes(b"bin")
+                save_args = cartridge.build_parser().parse_args(
+                    ["save", "--name", "kaelen", "--dir", str(cdir), "--url", "http://127.0.0.1:8080"]
+                )
+                cartridge.cmd_save(save_args)
+                refreshed = cartridge.read_cartridge_meta(cdir, "kaelen")
+                assert refreshed is not None
+                self.assertNotIn("prefix", refreshed)
+                self.assertEqual(refreshed["server_props"]["model_path"], "/new/model.gguf")
+                self.assertEqual(refreshed["server_props"]["n_ctx"], 8192)
+            finally:
+                cartridge.http_json = orig_http
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ Use [`scripts/serve_inkling.py`](../scripts/serve_inkling.py) (or [`scripts/inkl
 # List all 6 verified presets
 python scripts/serve_inkling.py --list
 
-# Launch the default companion/coding preset (~169 tok/s DSpark, 131k ctx)
+# Launch the default companion/coding preset (135k ctx window; ~169 tok/s on 61-tok prompt, 104.9->81.8 populated)
 python scripts/serve_inkling.py companion
 # Or via the Windows wrapper:
 scripts\inkling companion
@@ -28,7 +28,7 @@ python scripts/serve_inkling.py swarm --dry-run
 | **`companion`** *(default)* | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `135,168` / `1` | `q8_0/q4_0` | Everyday chat/coding: **`169.16 tok/s`** (61-tok prompt), `104.9 -> 81.8 tok/s` populated (`7.5k–88.7k`), slot cartridges; fallback requires `--allow-fallback` |
 | **`swarm`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `131,072` / `8` | `q8_0/q4_0` | Multi-agent / swarm emulation (`-np 8`, `hipGraph` ON i.e. `DISABLE_GRAPHS` unset per [`LL-09`](lessons-learned.md#ll-09-hipgraph-on-vs-pipelined-is-workload-dependent-on-windows-gfx1100)): **`~362–376 tok/s`** aggregate + `16 GiB` RAM slot cache |
 | **`longctx`** | Makdok HIP + `h6-lbf16-requant` + `-ot token_embd.weight=CPU` | `263,168` / `1` | `q8_0/q4_0` | Maximum all-GPU zero-spill context (**`256k` @ `55.53 tok/s`**, `12/12` needles `8k–128k`, `-ub 512` mandatory per [`LL-01`](lessons-learned.md#ll-01-wddm-ubatch-1024-scratch-spill-at-256k)) |
-| **`companion-turbo`** | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` | `65,536` / `1` | `q8_0/q4_0` | Peak speculative speed (**`173.97 tok/s`** on 61-tok prompt; `117–142 tok/s` filled `8k–32k`) with desktop headroom |
+| **`companion-turbo`** | Makdok HIP + `h6-lbf16-requant` + `DSpark Q8_0` (`draft-n-max 5`) | `65,536` / `1` | `q8_0/q4_0` | Desktop-headroom `65k` DSpark preset; related historical [`Rung 2c`](../results/rung2c_makdok_hip_dspark_win.json) (`UD-Q4_K_M` + `draft-n-max 3`, un-requantized) measured **`173.97 tok/s`** on `61`-tok prompt (`117–142 tok/s` filled `8k–32k`) |
 | **`fast-f16`** | Makdok HIP + `h6-lbf16-UD-Q4_K_M` (`INKLING2_LAST_ROWS=16`) | `20,480` / `1` | `f16/f16` | Highest non-speculative raw speed (**`111 tok/s`** decode, **`4,435–4,460 tok/s`** `pp2048`) on shorter docs (`~20k`) |
 | **`fidelity-hive`** | Hive HIP (`0001–0005`) + `IQ4_NL-requant` | `135,168` / `1` | `WHT-128 q4_0` | Strictest 4-bit KV (`INKLING_LIVE_WHT_KV=global`, `RADEMACHER=1`, `GQA3=1`): matched A/B `step0_mean_kl = 0.3886` vs `0.5122` (`-24.1%`) |
 

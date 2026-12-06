@@ -40,7 +40,7 @@ class PresetSpec:
 PRESETS: dict[str, PresetSpec] = {
     "companion": PresetSpec(
         name="companion",
-        headline="Best all-around companion/coding: DSpark ~169 tok/s (short prompt), 135k ctx window, slot cartridges",
+        headline="All-around companion/coding: DSpark 169.2 tok/s (61-tok prompt), 104.9->81.8 tok/s populated, 135k ctx",
         bin_candidates=(
             "work/llama-makdok/build-hip/bin/llama-server.exe",
             "work/llama-makdok/build-hip/bin/llama-server",
@@ -127,7 +127,7 @@ PRESETS: dict[str, PresetSpec] = {
     ),
     "companion-turbo": PresetSpec(
         name="companion-turbo",
-        headline="Peak speculative speed (~174 tok/s DSpark short prompt) in a 65k ctx window",
+        headline="Fast 65k DSpark window (related historical Rung 2c hit 173.97 tok/s on UD-Q4_K_M + draft-n-max 3)",
         bin_candidates=(
             "work/llama-makdok/build-hip/bin/llama-server.exe",
             "work/llama-makdok/build-hip/bin/llama-server",

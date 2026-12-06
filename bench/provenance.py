@@ -4,13 +4,32 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_CACHE = _REPO_ROOT / "work" / ".sha256_cache.json"
-_ENV_PREFIXES = ("GGML_CUDA_", "INKLING", "LLAMA_", "HIP_")
+_SAFE_ENV_PREFIXES = ("GGML_CUDA_", "INKLING", "HIP_", "ROCM_")
+_SAFE_LLAMA_ENV = frozenset(
+    {
+        "LLAMA_ARG_CTX_SIZE",
+        "LLAMA_ARG_N_PARALLEL",
+        "LLAMA_ARG_FLASH_ATTN",
+        "LLAMA_ARG_CACHE_TYPE_K",
+        "LLAMA_ARG_CACHE_TYPE_V",
+        "LLAMA_ARG_BATCH",
+        "LLAMA_ARG_UBATCH",
+        "LLAMA_ARG_N_GPU_LAYERS",
+        "LLAMA_ARG_CACHE_RAM",
+        "LLAMA_ARG_NO_WARMUP",
+        "LLAMA_CACHE",
+        "LLAMA_LOG_COLORS",
+    }
+)
+_SECRET_KEY_RE = re.compile(r"(KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|COOKIE)", re.I)
+_SENSITIVE_CLI_FLAGS = frozenset({"--api-key", "--api-key-file", "--hf-token", "--bearer-token"})
 
 
 def file_sha256(path: Path) -> str:
@@ -71,9 +90,63 @@ def _git_head(start_dir: Path) -> str | None:
     return None
 
 
+def _git_dirty(start_dir: Path) -> bool | None:
+    cur = start_dir.resolve()
+    if cur.is_file():
+        cur = cur.parent
+    for candidate in (cur, *cur.parents):
+        if (candidate / ".git").exists():
+            try:
+                proc = subprocess.run(
+                    ["git", "-C", str(candidate), "status", "--porcelain"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                if proc.returncode == 0:
+                    return bool(proc.stdout.strip())
+            except OSError:
+                return None
+            break
+    return None
+
+
 def filter_relevant_env(env: dict[str, str]) -> dict[str, str]:
-    """Return only benchmark-relevant control variables (never ambient secrets)."""
-    return {k: v for k, v in sorted(env.items()) if k.startswith(_ENV_PREFIXES)}
+    """Return only allowlisted benchmark-control variables, never secrets or API keys."""
+    out: dict[str, str] = {}
+    for k, v in sorted(env.items()):
+        if _SECRET_KEY_RE.search(k):
+            continue
+        if k.startswith(_SAFE_ENV_PREFIXES) or k in _SAFE_LLAMA_ENV:
+            out[k] = v
+    return out
+
+
+def sanitize_command(command: list[str] | None) -> tuple[list[str] | None, bool]:
+    """Redact credential-bearing CLI flags and report whether authentication flags were set."""
+    if command is None:
+        return None, False
+    sanitized: list[str] = []
+    auth_configured = False
+    redact_next = False
+    for arg in command:
+        if redact_next:
+            sanitized.append("<REDACTED>")
+            redact_next = False
+            continue
+        if "=" in arg:
+            flag, _, _val = arg.partition("=")
+            if flag in _SENSITIVE_CLI_FLAGS:
+                sanitized.append(f"{flag}=<REDACTED>")
+                auth_configured = True
+                continue
+        if arg in _SENSITIVE_CLI_FLAGS:
+            sanitized.append(arg)
+            auth_configured = True
+            redact_next = True
+            continue
+        sanitized.append(arg)
+    return sanitized, auth_configured
 
 
 def collect_provenance(
@@ -94,9 +167,15 @@ def collect_provenance(
         except (OSError, subprocess.TimeoutExpired):
             version_text = None
 
+    raw_env = env or {}
+    env_has_auth = bool(raw_env.get("LLAMA_API_KEY") or raw_env.get("LLAMA_ARG_API_KEY"))
+    sanitized_cmd, cmd_has_auth = sanitize_command(command)
+
     return {
         "repo_git_head": _git_head(repo_root),
+        "repo_git_dirty": _git_dirty(repo_root),
         "engine_git_head": _git_head(exe_path),
+        "engine_git_dirty": _git_dirty(exe_path),
         "executable": str(exe_path),
         "executable_sha256": file_sha256_cached(exe_path),
         "executable_version": version_text,
@@ -104,6 +183,7 @@ def collect_provenance(
         "model_sha256": file_sha256_cached(model_path),
         "draft_path": str(draft_path) if draft_path is not None else None,
         "draft_sha256": file_sha256_cached(draft_path),
-        "command": list(command) if command is not None else None,
-        "relevant_env": filter_relevant_env(env or {}),
+        "command": sanitized_cmd,
+        "authentication_configured": env_has_auth or cmd_has_auth,
+        "relevant_env": filter_relevant_env(raw_env),
     }

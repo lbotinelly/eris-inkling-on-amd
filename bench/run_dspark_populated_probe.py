@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=_REPO_ROOT / "results" / "probe_dspark_populated_ctx_win.json")
     ap.add_argument("--preset", default="companion")
     ap.add_argument("--port", type=int, default=18130)
+    ap.add_argument("--adapter-luid", default=None)
     args = ap.parse_args(argv)
 
     cmd, env, info = build_launch_spec(
@@ -57,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     Path(info["slot_dir"]).mkdir(parents=True, exist_ok=True)
 
     cases: list[dict[str, Any]] = []
-    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
+    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0, adapter_luid=args.adapter_luid) as monitor:
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, env=env)
         monitor.add_pid(proc.pid)
         try:

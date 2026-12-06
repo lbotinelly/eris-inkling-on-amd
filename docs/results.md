@@ -33,24 +33,26 @@ Auto-generated from `results/*.json` by `python bench/render_results.py`. For ro
 
 ## Tier 1 & Tier 3 — Parity, Needle Recall, Cold TTFT, Anti-Looping & Resource Envelope
 
-| Run ID | Greedy Match | Mean KL | Needle Recall (Cold TTFT) | Prose `near_dup8` (`exact`) | Peak Ded. VRAM (`Delta`) | Min Free VRAM | Peak Shared Spill (`Delta`) | Peak RSS |
+> **Historical / provisional notice (`*`):** Historical `rung*.json` parity entries marked `*` used earlier surface-text matching and/or cross-weight references before `BEN-01` token-ID traces. For the controlled matched-weight short-prompt WHT-128 fidelity check (`v2_token_id_topk_surrogate`), see the [Matched-Weight WHT-128 A/B table](#matched-weight-wht-128-on-vs-off-ab-iq4_nl-requant-token-id-metrics-ben-01ben-03) below.
+
+| Run ID | Greedy Match | KL (`step0` vs `seq-mean`) | Needle Recall (Cold TTFT) | Prose `near_dup8` (`exact`) | Peak Ded. VRAM (`Delta`) | Min Free VRAM | Peak Shared Spill (`Delta`) | Peak RSS |
 |---|---:|---:|---|---:|---:|---:|---:|---:|
-| `rung0_5a-rocm-q4km-q4kv` | `156/320` | `1.275e+01` | `8k`: 5/5 (4.11s)<br>`16k`: 5/5 (8.47s)<br>`32k`: 5/5 (20.90s) | `0 (0)` | 23673 MiB (+18963) | 887 MiB | 1107 MiB (+511) | 19803 MiB |
-| `rung0_5b-rocm-q4km-q4kv-dspark` | `119/320` | `1.594e+01` | `8k`: 3/3 (4.61s) | `10 (0)` | 23662 MiB (+18604) | 898 MiB | 1614 MiB (+1011) | 19416 MiB |
-| `rung0-rocm-q4km-f16kv` | `320/320` | `0.000e+00` | `8k`: 0/5 (4.24s)<br>`16k`: 2/5 (8.94s) | `0 (0)` | 23250 MiB (+18441) | 1310 MiB | 1603 MiB (+984) | 22731 MiB |
-| `rung0-vulkan-q4km-f16kv` | `262/320` | `4.448e+00` | `4k`: 0/3 (2.56s) | `0 (0)` | 22404 MiB (+17808) | 2156 MiB | 1727 MiB (+1109) | 19170 MiB |
+| `rung0_5a-rocm-q4km-q4kv` | `156/320*` | `1.275e+01 (seq-mean)*` | `8k`: 5/5 (4.11s)<br>`16k`: 5/5 (8.47s)<br>`32k`: 5/5 (20.90s) | `0 (0)` | 23673 MiB (+18963) | 887 MiB | 1107 MiB (+511) | 19803 MiB |
+| `rung0_5b-rocm-q4km-q4kv-dspark` | `119/320*` | `1.594e+01 (seq-mean)*` | `8k`: 3/3 (4.61s) | `10 (0)` | 23662 MiB (+18604) | 898 MiB | 1614 MiB (+1011) | 19416 MiB |
+| `rung0-rocm-q4km-f16kv` | `320/320*` | `0.000e+00 (seq-mean)*` | `8k`: 0/5 (4.24s)<br>`16k`: 2/5 (8.94s) | `0 (0)` | 23250 MiB (+18441) | 1310 MiB | 1603 MiB (+984) | 22731 MiB |
+| `rung0-vulkan-q4km-f16kv` | `262/320*` | `4.448e+00 (seq-mean)*` | `4k`: 0/3 (2.56s) | `0 (0)` | 22404 MiB (+17808) | 2156 MiB | 1727 MiB (+1109) | 19170 MiB |
 | `rung1a-erisinky-hip-slow` | `39/39 (haiku)` | `—` | `8k`: 1/1 (140.98s) | `0 (0)` | 22296 MiB (+17278) | 2264 MiB | 2226 MiB (+1624) | 17520 MiB |
 | `rung1c-erisinky-hip-fast` | `39/39 (haiku + spec OK)` | `—` | `8k`: 1/1 | `0 (0)` | 22225 MiB (+17173) | 2335 MiB | 2247 MiB (+1645) | 18168 MiB |
 | `rung1d-erisinky-hip-slow-vram18` | `39/39 (haiku)` | `—` | `8k`: 1/1 (299.22s) | `0 (0)` | 22334 MiB (+17299) | 2226 MiB | 2205 MiB (+1599) | 17496 MiB |
-| `rung2a_makdok_hip_f16kv_win` | `57/320` | `9.213e-01` | `8k`: 5/5 (2.33s)<br>`16k`: 5/5 (4.57s) | `0 (0)` | 21653 MiB (+17802) | 2907 MiB | 725 MiB (+126) | 15264 MiB |
-| `rung2b_makdok_hip_q8k_q4v_win` | `183/320` | `3.349e-01` | `8k`: 5/5 (2.40s)<br>`16k`: 5/5 (4.77s)<br>`32k`: 5/5 (9.84s) | `0 (0)` | 22160 MiB (+18344) | 2400 MiB | 2309 MiB (+1797) | 15370 MiB |
-| `rung2c_makdok_hip_dspark_win` | `190/320` | `3.347e-01` | `8k`: 3/3 (2.47s)<br>`16k`: 3/3 (4.94s)<br>`32k`: 3/3 (10.04s) | `0 (0)` | 21871 MiB (+18084) | 2689 MiB | 752 MiB (+241) | 15200 MiB |
-| `rung3a_hive_hip_0001_0003_f16kv_win` | `144/320` | `1.356e+00` | `8k`: 5/5 (4.63s)<br>`16k`: 5/5 (9.12s) | `86 (85)` | 22605 MiB (+18799) | 1955 MiB | 655 MiB (+143) | 22681 MiB |
-| `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `193/320` | `2.338e-01` | `8k`: 5/5 (4.57s)<br>`16k`: 5/5 (9.11s) | `0 (0)` | 22108 MiB (+18303) | 2452 MiB | 655 MiB (+143) | 20861 MiB |
-| `rung4a_hive_hip_requant_131k_win` | `229/320` | `2.246e-01` | `8k`: 3/3 (4.51s)<br>`32k`: 3/3 (18.96s)<br>`64k`: 3/3 (42.79s) | `0 (0)` | 21059 MiB (+17180) | 3501 MiB | 758 MiB (+246) | 19567 MiB |
-| `rung5a_hybrid_makdok_requant_131k_win` | `136/320` | `2.744e-01` | `8k`: 3/3 (2.11s)<br>`32k`: 3/3 (8.93s)<br>`64k`: 3/3 (20.85s) | `0 (0)` | 21376 MiB (+17496) | 3184 MiB | 713 MiB (+202) | 14173 MiB |
-| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `166/320` | `2.840e-01` | `8k`: 3/3 (2.19s)<br>`32k`: 3/3 (9.26s)<br>`64k`: 3/3 (21.39s) | `0 (0)` | 22307 MiB (+18427) | 2253 MiB | 823 MiB (+311) | 14391 MiB |
-| `rung6_makdok_requant_cpuembd_256k_win` | `136/320` | `2.744e-01` | `8k`: 3/3 (2.53s)<br>`32k`: 3/3 (10.71s)<br>`64k`: 3/3 (25.10s)<br>`128k`: 3/3 (68.60s) | `0 (0)` | 24126 MiB (+19740) | 434 MiB | 719 MiB (+170) | 14318 MiB |
+| `rung2a_makdok_hip_f16kv_win` | `57/320*` | `9.213e-01 (step0)*` | `8k`: 5/5 (2.33s)<br>`16k`: 5/5 (4.57s) | `0 (0)` | 21653 MiB (+17802) | 2907 MiB | 725 MiB (+126) | 15264 MiB |
+| `rung2b_makdok_hip_q8k_q4v_win` | `183/320*` | `3.349e-01 (step0)*` | `8k`: 5/5 (2.40s)<br>`16k`: 5/5 (4.77s)<br>`32k`: 5/5 (9.84s) | `0 (0)` | 22160 MiB (+18344) | 2400 MiB | 2309 MiB (+1797) | 15370 MiB |
+| `rung2c_makdok_hip_dspark_win` | `190/320*` | `3.347e-01 (step0)*` | `8k`: 3/3 (2.47s)<br>`16k`: 3/3 (4.94s)<br>`32k`: 3/3 (10.04s) | `0 (0)` | 21871 MiB (+18084) | 2689 MiB | 752 MiB (+241) | 15200 MiB |
+| `rung3a_hive_hip_0001_0003_f16kv_win` | `144/320*` | `1.356e+00 (step0)*` | `8k`: 5/5 (4.63s)<br>`16k`: 5/5 (9.12s) | `86 (85)` | 22605 MiB (+18799) | 1955 MiB | 655 MiB (+143) | 22681 MiB |
+| `rung3b_hive_hip_wht128_q4kv_gqa3_win` | `193/320*` | `2.338e-01 (step0)*` | `8k`: 5/5 (4.57s)<br>`16k`: 5/5 (9.11s) | `0 (0)` | 22108 MiB (+18303) | 2452 MiB | 655 MiB (+143) | 20861 MiB |
+| `rung4a_hive_hip_requant_131k_win` | `229/320*` | `2.246e-01 (step0)*` | `8k`: 3/3 (4.51s)<br>`32k`: 3/3 (18.96s)<br>`64k`: 3/3 (42.79s) | `0 (0)` | 21059 MiB (+17180) | 3501 MiB | 758 MiB (+246) | 19567 MiB |
+| `rung5a_hybrid_makdok_requant_131k_win` | `136/320*` | `2.744e-01 (step0)*` | `8k`: 3/3 (2.11s)<br>`32k`: 3/3 (8.93s)<br>`64k`: 3/3 (20.85s) | `0 (0)` | 21376 MiB (+17496) | 3184 MiB | 713 MiB (+202) | 14173 MiB |
+| `rung5b_hybrid_makdok_requant_dspark_131k_win` | `166/320*` | `2.840e-01 (step0)*` | `8k`: 3/3 (2.19s)<br>`32k`: 3/3 (9.26s)<br>`64k`: 3/3 (21.39s) | `0 (0)` | 22307 MiB (+18427) | 2253 MiB | 823 MiB (+311) | 14391 MiB |
+| `rung6_makdok_requant_cpuembd_256k_win` | `136/320*` | `2.744e-01 (step0)*` | `8k`: 3/3 (2.53s)<br>`32k`: 3/3 (10.71s)<br>`64k`: 3/3 (25.10s)<br>`128k`: 3/3 (68.60s) | `0 (0)` | 24126 MiB (+19740) | 434 MiB | 719 MiB (+170) | 14318 MiB |
 
 ## Cartridge & Slot-Cache Benchmarks (Warm-State Reuse)
 

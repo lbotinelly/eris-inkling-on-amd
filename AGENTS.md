@@ -9,7 +9,7 @@ Welcome! If you are an AI coding agent bootstrapping or extending this repositor
 - **Benchmarks & Parity Harness (Apache-2.0/MIT):**
   - [`bench/run_baseline.py`](bench/run_baseline.py) — 4-tier verification suite (`T1a` 10-prompt greedy/step-0 KL parity, `T1b`/`T2c` multi-depth needle recall & cold TTFT, `T1c` 1,024-token `near_dup8` anti-looping, `T2a`/`T2b` `llama-bench` & `llama-batched-bench`, `T3` Windows GPU VRAM & Shared Memory sampler).
   - [`bench/run_cartridge_slot_bench.py`](bench/run_cartridge_slot_bench.py) — Makdok slot-cache cartridge TTFT benchmark (`RAM` + cold `NVMe` restore with `INKLING2_CACHE_TAIL`).
-  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` codec + 2-bit GPU page scan), `kv_arena_cli` staged DRAM/NVMe swaps, and `TwoTierWhtPool` (`3.12M` warm tokens).
+  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` codec + 2-bit GPU page scan), `kv_arena_cli` staged DRAM/NVMe swaps, and separate synthetic Python `TwoTierWhtPool` (`3.12M` synthetic token positions).
   - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) & [`bench/eval_rwht128_weights.py`](bench/eval_rwht128_weights.py) — WDDM `hipGraph` / `INKLING2_LAST_ROWS` ablations and offline `RWHT128` weight-rotation quantization check.
   - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Rebuilds `docs/charts/*.png` and [`docs/results.md`](docs/results.md) directly from `results/*.json`.
   - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and anti-looping detectors.

@@ -599,6 +599,19 @@ def _run_server_tier1(
                 proc.wait(timeout=5)
 
 
+def determine_exit_code(
+    payload: dict[str, Any],
+    *,
+    collect_only: bool = False,
+    save_reference: bool = False,
+) -> int:
+    """Return 0 when collecting/saving reference or all gates PASS; 2 when acceptance gates fail/incomplete."""
+    if collect_only or save_reference:
+        return 0
+    overall = str((payload.get("gate_evaluation") or {}).get("overall") or "INCOMPLETE")
+    return 0 if overall == "PASS" else 2
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run Rung 0/N baseline tests on Inkling-2-Mini.")
     ap.add_argument("--run-id", required=True)
@@ -623,6 +636,12 @@ def main() -> int:
     ap.add_argument("--extra-path", action="append", default=[])
     ap.add_argument("--save-reference", type=Path, default=None)
     ap.add_argument("--reference-parity", type=Path, default=None)
+    ap.add_argument("--adapter-luid", default=None, help="Explicit Windows typeperf GPU adapter LUID substring.")
+    ap.add_argument(
+        "--collect-only",
+        action="store_true",
+        help="Write result JSON and exit 0 even when gate_evaluation.overall != PASS.",
+    )
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
 
@@ -652,7 +671,7 @@ def main() -> int:
 
     trace_out = args.out.with_suffix(".t1a_trace.json")
 
-    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0) as monitor:
+    with ResourceMonitor(total_vram_mib=hw["total_vram_mib"], interval_sec=1.0, adapter_luid=args.adapter_luid) as monitor:
         if args.skip_llama_bench:
             t2a: list[dict[str, Any]] = []
             t2b: list[dict[str, Any]] = []
@@ -730,8 +749,12 @@ def main() -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(f"[{args.run_id}] Wrote {args.out}", flush=True)
-    return 0
+    print(f"[{args.run_id}] Wrote {args.out} (gates={payload['gate_evaluation']['overall']})", flush=True)
+    return determine_exit_code(
+        payload,
+        collect_only=args.collect_only,
+        save_reference=args.save_reference is not None,
+    )
 
 
 if __name__ == "__main__":

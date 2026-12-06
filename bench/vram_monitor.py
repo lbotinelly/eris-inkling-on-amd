@@ -183,10 +183,12 @@ class ResourceMonitor:
         self.target_luid: str | None = None
         self.baseline_dedicated_vram_mib: float | None = None
         self.baseline_shared_gpu_mem_mib: float | None = None
-        self.peak_dedicated_vram_mib: float = 0.0
-        self.peak_shared_gpu_mem_mib: float = 0.0
+        self.peak_dedicated_vram_mib: float | None = None
+        self.peak_shared_gpu_mem_mib: float | None = None
         self.peak_host_rss_mib: float = 0.0
         self.samples: int = 0
+        self.dedicated_samples: int = 0
+        self.shared_samples: int = 0
         self.monitor_error: str | None = None
 
     def add_pid(self, pid: int) -> None:
@@ -205,8 +207,8 @@ class ResourceMonitor:
         selected = _select_adapter_luid(snap, self._requested_luid)
         if selected is not None:
             self.target_luid = selected
-            self.baseline_dedicated_vram_mib = snap[selected].get("dedicated_mib", 0.0)
-            self.baseline_shared_gpu_mem_mib = snap[selected].get("shared_mib", 0.0)
+            self.baseline_dedicated_vram_mib = snap[selected].get("dedicated_mib")
+            self.baseline_shared_gpu_mem_mib = snap[selected].get("shared_mib")
             self.peak_dedicated_vram_mib = self.baseline_dedicated_vram_mib
             self.peak_shared_gpu_mem_mib = self.baseline_shared_gpu_mem_mib
         else:
@@ -289,16 +291,18 @@ class ResourceMonitor:
             if ded_col is not None and ded_col < len(row):
                 try:
                     ded_mib = float(row[ded_col]) / (1024.0 * 1024.0)
-                    if ded_mib > self.peak_dedicated_vram_mib:
+                    if self.peak_dedicated_vram_mib is None or ded_mib > self.peak_dedicated_vram_mib:
                         self.peak_dedicated_vram_mib = ded_mib
+                    self.dedicated_samples += 1
                     valid_val = True
                 except ValueError:
                     pass
             if shr_col is not None and shr_col < len(row):
                 try:
                     shr_mib = float(row[shr_col]) / (1024.0 * 1024.0)
-                    if shr_mib > self.peak_shared_gpu_mem_mib:
+                    if self.peak_shared_gpu_mem_mib is None or shr_mib > self.peak_shared_gpu_mem_mib:
                         self.peak_shared_gpu_mem_mib = shr_mib
+                    self.shared_samples += 1
                     valid_val = True
                 except ValueError:
                     pass
@@ -307,44 +311,48 @@ class ResourceMonitor:
             self._poll_rss()
 
     def summary(self) -> dict[str, Any]:
-        telemetry_ok = (
-            self.samples > 0
-            and self.target_luid is not None
+        ded_ok = (
+            self.dedicated_samples > 0
             and self.baseline_dedicated_vram_mib is not None
-            and self.baseline_shared_gpu_mem_mib is not None
-            and self.monitor_error is None
+            and self.peak_dedicated_vram_mib is not None
         )
-        if not telemetry_ok:
-            return {
-                "telemetry_available": False,
-                "monitor_error": self.monitor_error or ("No valid GPU counter samples captured" if self.samples == 0 else None),
-                "adapter_luid": self.target_luid,
-                "total_vram_mib": round(self.total_vram_mib, 2),
-                "baseline_dedicated_vram_mib": None,
-                "peak_dedicated_vram_mib": None,
-                "delta_vram_mib": None,
-                "min_free_vram_mib": None,
-                "baseline_shared_gpu_mem_mib": None,
-                "peak_shared_gpu_mem_mib": None,
-                "delta_shared_gpu_mem_mib": None,
-                "peak_host_rss_mib": round(self.peak_host_rss_mib, 2),
-                "samples": self.samples,
-            }
+        shr_ok = (
+            self.shared_samples > 0
+            and self.baseline_shared_gpu_mem_mib is not None
+            and self.peak_shared_gpu_mem_mib is not None
+        )
+        telemetry_ok = bool(ded_ok and shr_ok and self.target_luid is not None and self.monitor_error is None)
 
-        base_ded = self.baseline_dedicated_vram_mib or 0.0
-        base_shr = self.baseline_shared_gpu_mem_mib or 0.0
+        err = self.monitor_error
+        if err is None and not telemetry_ok:
+            if not ded_ok and not shr_ok:
+                err = "No valid GPU counter samples captured"
+            elif not shr_ok:
+                err = "Shared GPU memory counter missing or unsampled"
+            elif not ded_ok:
+                err = "Dedicated GPU memory counter missing or unsampled"
+
+        base_ded = self.baseline_dedicated_vram_mib if ded_ok else None
+        peak_ded = self.peak_dedicated_vram_mib if ded_ok else None
+        base_shr = self.baseline_shared_gpu_mem_mib if shr_ok else None
+        peak_shr = self.peak_shared_gpu_mem_mib if shr_ok else None
+
         return {
-            "telemetry_available": True,
-            "monitor_error": None,
+            "telemetry_available": telemetry_ok,
+            "dedicated_telemetry_available": ded_ok,
+            "shared_telemetry_available": shr_ok,
+            "monitor_error": err,
             "adapter_luid": self.target_luid,
             "total_vram_mib": round(self.total_vram_mib, 2),
-            "baseline_dedicated_vram_mib": round(base_ded, 2),
-            "peak_dedicated_vram_mib": round(self.peak_dedicated_vram_mib, 2),
-            "delta_vram_mib": round(max(0.0, self.peak_dedicated_vram_mib - base_ded), 2),
-            "min_free_vram_mib": round(self.total_vram_mib - self.peak_dedicated_vram_mib, 2),
-            "baseline_shared_gpu_mem_mib": round(base_shr, 2),
-            "peak_shared_gpu_mem_mib": round(self.peak_shared_gpu_mem_mib, 2),
-            "delta_shared_gpu_mem_mib": round(max(0.0, self.peak_shared_gpu_mem_mib - base_shr), 2),
+            "baseline_dedicated_vram_mib": round(base_ded, 2) if base_ded is not None else None,
+            "peak_dedicated_vram_mib": round(peak_ded, 2) if peak_ded is not None else None,
+            "delta_vram_mib": round(max(0.0, peak_ded - base_ded), 2) if (ded_ok and peak_ded is not None and base_ded is not None) else None,
+            "min_free_vram_mib": round(self.total_vram_mib - peak_ded, 2) if (ded_ok and peak_ded is not None) else None,
+            "baseline_shared_gpu_mem_mib": round(base_shr, 2) if base_shr is not None else None,
+            "peak_shared_gpu_mem_mib": round(peak_shr, 2) if peak_shr is not None else None,
+            "delta_shared_gpu_mem_mib": round(max(0.0, peak_shr - base_shr), 2) if (shr_ok and peak_shr is not None and base_shr is not None) else None,
             "peak_host_rss_mib": round(self.peak_host_rss_mib, 2),
             "samples": self.samples,
+            "dedicated_samples": self.dedicated_samples,
+            "shared_samples": self.shared_samples,
         }

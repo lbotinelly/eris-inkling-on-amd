@@ -88,6 +88,9 @@ def compute_topk_kl(
     first_diverge_steps: list[int] = []
     used_id_steps = 0
     used_fallback_steps = 0
+    prob_id_steps = 0
+    prob_fallback_steps = 0
+    matched_prompt_ids: list[str] = []
 
     cand_by_id = {p["id"]: p for p in cand_prompts}
 
@@ -98,6 +101,8 @@ def compute_topk_kl(
         ref_steps = ref.get("steps", [])
         cand_steps = cand.get("steps", [])
         n = min(len(ref_steps), len(cand_steps))
+        if n > 0:
+            matched_prompt_ids.append(str(ref["id"]))
         diverged_at: int | None = None
         for i in range(n):
             total_tokens += 1
@@ -119,7 +124,10 @@ def compute_topk_kl(
             q_map, q_ids = _step_to_prob_map(cand_steps[i].get("top_logprobs", []), eps=eps)
             if not p_map or not q_map:
                 continue
-            if not (p_ids and q_ids):
+            if p_ids and q_ids:
+                prob_id_steps += 1
+            else:
+                prob_fallback_steps += 1
                 # Re-key by token text if one side lacks IDs so support aligns consistently.
                 if p_ids != q_ids:
                     p_map = {
@@ -149,9 +157,18 @@ def compute_topk_kl(
 
         first_diverge_steps.append(diverged_at if diverged_at is not None else n)
 
-    if used_id_steps > 0 and used_fallback_steps == 0:
+    if prob_id_steps > 0 and prob_fallback_steps == 0:
+        prob_support_mode = "id"
+    elif prob_id_steps > 0:
+        prob_support_mode = "mixed"
+    elif prob_fallback_steps > 0:
+        prob_support_mode = "token_fallback"
+    else:
+        prob_support_mode = "none"
+
+    if used_id_steps > 0 and used_fallback_steps == 0 and prob_support_mode == "id":
         key_mode = "id"
-    elif used_id_steps > 0:
+    elif used_id_steps > 0 or prob_id_steps > 0:
         key_mode = "mixed"
     else:
         key_mode = "token_fallback"
@@ -159,6 +176,13 @@ def compute_topk_kl(
     return {
         "metric_version": "v2_token_id_topk_surrogate",
         "token_key_mode": key_mode,
+        "prob_support_key_mode": prob_support_mode,
+        "unambiguous_token_ids": key_mode == "id",
+        "ref_prompt_count": len(ref_prompts),
+        "cand_prompt_count": len(cand_prompts),
+        "matched_prompts": len(matched_prompt_ids),
+        "matched_prompt_ids": matched_prompt_ids,
+        "step0_prompts": len(step0_kls),
         "greedy_matches": greedy_matches,
         "total_tokens": total_tokens,
         "greedy_match_rate": (greedy_matches / total_tokens) if total_tokens else 0.0,
@@ -217,15 +241,26 @@ def evaluate_gates(
     max_step0_kl: float = 0.5,
     max_shared_delta_mib: float = 512.0,
     expected_prompts: int = 10,
+    min_prose_tokens: int = 128,
+    min_prose_8grams: int = 32,
+    require_token_id_mode: bool = True,
 ) -> dict[str, Any]:
     """Evaluate 4-tier acceptance gates explicitly as PASS, FAIL, or INCOMPLETE."""
     t1 = data.get("tier1_parity", {})
     t1a = t1.get("t1a_prompts", {})
     vs_ref = t1a.get("vs_reference") or {}
+    matched_prompts = vs_ref.get("matched_prompts")
+    step0_prompts = vs_ref.get("step0_prompts")
+    kl_steps = vs_ref.get("kl_steps")
+    key_mode = vs_ref.get("token_key_mode")
     if (
         not vs_ref
         or vs_ref.get("reference_file") == "self"
         or int(t1a.get("prompt_count") or 0) < expected_prompts
+        or (matched_prompts is not None and int(matched_prompts) < expected_prompts)
+        or (step0_prompts is not None and int(step0_prompts) < expected_prompts)
+        or (kl_steps is not None and int(kl_steps) == 0)
+        or (require_token_id_mode and key_mode is not None and key_mode != "id")
         or vs_ref.get("step0_mean_kl") is None
     ):
         parity_status = "INCOMPLETE"
@@ -245,7 +280,12 @@ def evaluate_gates(
         needle_status = "FAIL"
 
     prose = t1.get("t1c_long_prose", {})
-    if prose.get("exact_dup8") is None or prose.get("near_dup8") is None:
+    if (
+        prose.get("exact_dup8") is None
+        or prose.get("near_dup8") is None
+        or int(prose.get("tokens_predicted") or 0) < min_prose_tokens
+        or int(prose.get("total_8grams") or 0) < min_prose_8grams
+    ):
         prose_status = "INCOMPLETE"
     elif int(prose["exact_dup8"]) == 0 and int(prose["near_dup8"]) == 0:
         prose_status = "PASS"
@@ -253,9 +293,12 @@ def evaluate_gates(
         prose_status = "FAIL"
 
     t3 = data.get("tier3_resources", {})
+    shared_samples = t3.get("shared_samples")
     if (
         t3.get("telemetry_available") is False
+        or t3.get("shared_telemetry_available") is False
         or int(t3.get("samples") or 0) == 0
+        or (shared_samples is not None and int(shared_samples) == 0)
         or t3.get("delta_shared_gpu_mem_mib") is None
     ):
         spill_status = "INCOMPLETE"

@@ -71,7 +71,7 @@ Full per-rung tables, cold TTFT, needle recall, anti-looping (`exact_dup8` / `ne
 | **Rung 1d** | `erisinky` Windows HIP (`--vram 18 --chunk 64 --no-fp-contract`) | `Q4_K_M` | `f16` | `8k` | `26.20` | — | `12/12` `gpu-selftest`, `39/39` `check-tokens`, `100%` spec; `xpool` spills `+1.6 GiB` over desktop |
 | **Rung 2a** | `Makdok` HIP (`inkling2-amd`) | `h6-lbf16-UD-Q4_K_M` | `f16` | `20k` | **`111.18`** | `375.76` | Native RDNA3 `NVFP4` (`type 40`) FP16 WMMA + Inkling fusions (`4,216 tok/s` `pp512`) |
 | **Rung 2b** | `Makdok` HIP (`FAR_Q8_HEADS=2`) | `h6-lbf16-UD-Q4_K_M` | `q8/q4` | `64k` (`131k` spills) | `107.44` | `371.30` | `87.50 tok/s` @ `64k`, hits WDDM spill cliff @ `131k` (`2.03 tok/s`) |
-| **Rung 2c** | `Makdok` HIP + `DSpark` (`--backend-sampling`) | `h6-lbf16` + `dspark-Q8_0_Old` | `q8/q4` | `64k` win (`61`-tok prompt) | **`173.97`** (short) | — | `62–92%` accept (`190/320` greedy, `117–142` filled `8k–32k`), `9/9` needle |
+| **Rung 2c** | `Makdok` HIP + `DSpark` (`--backend-sampling`, `draft-n-max 3`) | `h6-lbf16-UD-Q4_K_M` + `dspark-Q8_0_Old` | `q8/q4` | `64k` win (`61`-tok prompt) | **`173.97`** (short) | — | Related to `companion-turbo`: `62–92%` accept (`117–142` filled `8k–32k`), `9/9` needle |
 | **Rung 2d** | `llama-server` Slot Cache + `CACHE_TAIL=2048` | `h6-lbf16-UD-Q4_K_M` | `q8/q4` | `28.7k` slot | `118.2 ms` RAM restore | — | **`85.1×`** RAM / **`15.0×`** NVMe load, needle `PASS`, `exact_match=NO` |
 | **Rung 3a/3b** | `construct-llama-hive` HIP (`0001–0005` port) | `IQ4_NL` | `f16` / `WHT-128 q4_0` | `24k` | `65.50 / 64.17` | `307.9 / 303.4` | `+42.6%` vs stock (`0001–0003` GQA3 off); WHT-128 `64.17 tok/s` (`0` loops) |
 | **Rung 4a** | Hive HIP + `gguf_stream_requant_multi` | `IQ4_NL-requant` (`-2.0 GiB`) | `WHT-128 q4_0` | **`131k`** (`3.5 GiB` free) | `65.36` (`51.01` @ `131k`) | `308.10` | `step0_mean_kl = 0.2246` (diff-weight ref; see matched A/B `0.3886` vs `0.5122`) |
@@ -111,7 +111,7 @@ Porting `construct-llama-hive`, pushing Makdok to `256k`, and auditing community
 - **Benchmark Suite & Charting (`Apache-2.0` / `MIT`):**
   - [`bench/run_baseline.py`](bench/run_baseline.py) — 4-tier parity (`T1a`), multi-depth needle (`T1b`/`T2c`), anti-looping prose (`T1c`), throughput (`T2a`/`T2b`), and Windows GPU counter telemetry (`T3`).
   - [`bench/run_cartridge_slot_bench.py`](bench/run_cartridge_slot_bench.py) — Makdok cold vs RAM/disk slot-cache cartridge benchmark (`Rung 2d`).
-  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` + page scan), `kv_arena_cli` DRAM/NVMe swaps, and 3.12M two-tier warm pool (`Rung 4b`).
+  - [`bench/run_hive_cartridges.py`](bench/run_hive_cartridges.py) — Native HIP `ikv_wht_cli` (`WHT-KV4` + page scan), `kv_arena_cli` DRAM/NVMe swaps, and separate synthetic Python `TwoTierWhtPool` (`3.12M` positions, `Rung 4b`).
   - [`bench/run_rdna3_ablations.py`](bench/run_rdna3_ablations.py) & [`bench/eval_rwht128_weights.py`](bench/eval_rwht128_weights.py) — Windows WDDM tunables and `RWHT128` Core weight-rotation checks.
   - [`bench/plot_charts.py`](bench/plot_charts.py) & [`bench/render_results.py`](bench/render_results.py) — Generate `docs/charts/*.png` and `docs/results.md` from `results/*.json`.
   - [`tests/test_metrics.py`](tests/test_metrics.py) — Unit tests for KL divergence, needle parsing, and `dup8`/`near_dup8` anti-looping metrics.

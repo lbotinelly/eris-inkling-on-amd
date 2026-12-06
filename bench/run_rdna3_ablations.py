@@ -108,37 +108,35 @@ def main(argv: list[str] | None = None) -> int:
     makdok_graph: dict[str, Any] = {}
     for label, val in [("graph_on", None), ("graph_off", "1")]:
         env = _hip_env(GGML_CUDA_DISABLE_GRAPHS=val)
-        r0 = _run_bench(
-            [
-                str(makdok_bin / "llama-bench.exe"),
-                "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
-                "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "2",
-                "-p", "0", "-n", "128", "-d", "0,4096,16384", "-o", "json",
-            ],
-            env,
-        )
-        # Note: -p 512 -n 128 with -d emits rows at every depth for both pp512 and tg128; also get clean pp512 at d=0
-        r_pp = _run_bench(
-            [
-                str(makdok_bin / "llama-bench.exe"),
-                "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
-                "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "2",
-                "-p", "512", "-n", "0", "-o", "json",
-            ],
-            env,
-        )
-        r_bat = _run_batched(
-            [
-                str(makdok_bin / "llama-batched-bench.exe"),
-                "-m", str(makdok_model), "-ngl", "99", "-fa", "on",
-                "-ctk", "q8_0", "-ctv", "q4_0", "-c", "8192", "-b", "2048", "-ub", "512",
-                "-npp", "512", "-ntg", "128", "-npl", "1,4,8", "--output-format", "jsonl",
-            ],
-            env,
-        )
+        cmd_tg = [
+            str(makdok_bin / "llama-bench.exe"),
+            "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
+            "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "2",
+            "-p", "0", "-n", "128", "-d", "0,4096,16384", "-o", "json",
+        ]
+        cmd_pp = [
+            str(makdok_bin / "llama-bench.exe"),
+            "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
+            "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "2",
+            "-p", "512", "-n", "0", "-o", "json",
+        ]
+        cmd_bat = [
+            str(makdok_bin / "llama-batched-bench.exe"),
+            "-m", str(makdok_model), "-ngl", "99", "-fa", "on",
+            "-ctk", "q8_0", "-ctv", "q4_0", "-c", "8192", "-b", "2048", "-ub", "512",
+            "-npp", "512", "-ntg", "128", "-npl", "1,4,8", "--output-format", "jsonl",
+        ]
+        r0 = _run_bench(cmd_tg, env)
+        r_pp = _run_bench(cmd_pp, env)
+        r_bat = _run_batched(cmd_bat, env)
         bench_map = _extract_bench_map(r0 + r_pp)
         batch_map = _extract_batch_map(r_bat)
-        makdok_graph[label] = {"bench": bench_map, "batched": batch_map}
+        makdok_graph[label] = {
+            "bench": bench_map,
+            "batched": batch_map,
+            "commands": {"tg": cmd_tg, "pp": cmd_pp, "batched": cmd_bat},
+            "relevant_env": collect_provenance(exe_path=makdok_bin / "llama-bench.exe", model_path=makdok_model, command=cmd_tg, env=env),
+        }
         print(f"  Makdok {label}: {bench_map} | {batch_map}", flush=True)
 
     print("=== 2. True hipGraph ON (unset) vs OFF (=1) on Hive HIP (IQ4_NL-requant, WHT-128 q4_0, GQA-3) ===", flush=True)
@@ -153,43 +151,43 @@ def main(argv: list[str] | None = None) -> int:
             INKLING_FATTN_VEC_GQA3="1",
             INKLING_FATTN_VEC_GQA3_MAX_B="1",
         )
-        r_tg = _run_bench(
-            [
-                str(hive_bin / "llama-bench.exe"),
-                "-m", str(hive_model), "-ngl", "99", "-fa", "1",
-                "-ctk", "q4_0", "-ctv", "q4_0", "-r", "2",
-                "-p", "0", "-n", "128", "-d", "0,4096,16384", "-o", "json",
-            ],
-            env,
-        )
-        r_pp = _run_bench(
-            [
-                str(hive_bin / "llama-bench.exe"),
-                "-m", str(hive_model), "-ngl", "99", "-fa", "1",
-                "-ctk", "q4_0", "-ctv", "q4_0", "-r", "2",
-                "-p", "512", "-n", "0", "-o", "json",
-            ],
-            env,
-        )
+        cmd_tg = [
+            str(hive_bin / "llama-bench.exe"),
+            "-m", str(hive_model), "-ngl", "99", "-fa", "1",
+            "-ctk", "q4_0", "-ctv", "q4_0", "-r", "2",
+            "-p", "0", "-n", "128", "-d", "0,4096,16384", "-o", "json",
+        ]
+        cmd_pp = [
+            str(hive_bin / "llama-bench.exe"),
+            "-m", str(hive_model), "-ngl", "99", "-fa", "1",
+            "-ctk", "q4_0", "-ctv", "q4_0", "-r", "2",
+            "-p", "512", "-n", "0", "-o", "json",
+        ]
+        r_tg = _run_bench(cmd_tg, env)
+        r_pp = _run_bench(cmd_pp, env)
         bench_map = _extract_bench_map(r_tg + r_pp)
-        hive_graph[label] = {"bench": bench_map}
+        hive_graph[label] = {
+            "bench": bench_map,
+            "commands": {"tg": cmd_tg, "pp": cmd_pp},
+            "relevant_env": collect_provenance(exe_path=hive_bin / "llama-bench.exe", model_path=hive_model, command=cmd_tg, env=env),
+        }
         print(f"  Hive {label}: {bench_map}", flush=True)
 
     print("=== 3. Makdok INKLING2_LAST_ROWS=16 vs 0 prefill speedup ===", flush=True)
     last_rows_ab: dict[str, Any] = {}
+    last_rows_provenance: dict[str, Any] = {}
     for label, val in [("last_rows_0", "0"), ("last_rows_16", "16")]:
         env = _hip_env(GGML_CUDA_DISABLE_GRAPHS="1", INKLING2_LAST_ROWS=val)
-        r_pp = _run_bench(
-            [
-                str(makdok_bin / "llama-bench.exe"),
-                "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
-                "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "3",
-                "-p", "512,2048,4096", "-n", "0", "-o", "json",
-            ],
-            env,
-        )
+        cmd_pp = [
+            str(makdok_bin / "llama-bench.exe"),
+            "-m", str(makdok_model), "-ngl", "99", "-fa", "1",
+            "-ctk", "q8_0", "-ctv", "q4_0", "-ub", "1024", "-r", "3",
+            "-p", "512,2048,4096", "-n", "0", "-o", "json",
+        ]
+        r_pp = _run_bench(cmd_pp, env)
         bench_map = _extract_bench_map(r_pp)
         last_rows_ab[label] = bench_map
+        last_rows_provenance[label] = collect_provenance(exe_path=makdok_bin / "llama-bench.exe", model_path=makdok_model, command=cmd_pp, env=env)
         print(f"  Makdok {label}: {bench_map}", flush=True)
 
     makdok_winner = (
@@ -235,19 +233,11 @@ def main(argv: list[str] | None = None) -> int:
             "elapsed_s": round(time.perf_counter() - t0, 2),
         },
         "provenance": {
-            "makdok": collect_provenance(exe_path=makdok_bin / "llama-bench.exe", model_path=makdok_model, env=_hip_env()),
-            "hive": collect_provenance(
-                exe_path=hive_bin / "llama-bench.exe",
-                model_path=hive_model,
-                env=_hip_env(
-                    GGML_CUDA_INKLING_EXACT_ATTNRES="1",
-                    INKLING_KV_TYPE_SWA="f16",
-                    INKLING_LIVE_WHT_KV="global",
-                    INKLING_LIVE_WHT_RADEMACHER="1",
-                    INKLING_FATTN_VEC_GQA3="1",
-                    INKLING_FATTN_VEC_GQA3_MAX_B="1",
-                ),
-            ),
+            "makdok_graph_on": makdok_graph["graph_on"]["relevant_env"],
+            "makdok_graph_off": makdok_graph["graph_off"]["relevant_env"],
+            "hive_graph_on": hive_graph["graph_on"]["relevant_env"],
+            "hive_graph_off": hive_graph["graph_off"]["relevant_env"],
+            "makdok_last_rows": last_rows_provenance,
         },
         "hip_graph_makdok": makdok_graph,
         "hip_graph_hive": hive_graph,

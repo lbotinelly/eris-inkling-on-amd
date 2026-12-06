@@ -17,9 +17,9 @@ from bench.metrics import (
     validate_result_schema,
 )
 from bench.prompts import PARITY_PROMPTS, build_needle_prompt, format_inkling_prompt
-from bench.run_baseline import _parse_needle_suite
+from bench.run_baseline import _parse_needle_suite, determine_exit_code
 from bench.run_erisinky import parse_bench_output, parse_check_tokens, parse_run_output, parse_selftest
-from bench.vram_monitor import ResourceMonitor, run_monitored_subprocess
+from bench.vram_monitor import ResourceMonitor, _select_adapter_luid, run_monitored_subprocess
 
 
 class TestPromptsAndMetrics(unittest.TestCase):
@@ -124,13 +124,72 @@ class TestPromptsAndMetrics(unittest.TestCase):
     def test_ben02_evaluate_gates_explicit_status(self) -> None:
         clean = {
             "tier1_parity": {
-                "t1a_prompts": {"prompt_count": 10, "vs_reference": {"reference_file": "ref.json", "step0_mean_kl": 0.25}},
+                "t1a_prompts": {
+                    "prompt_count": 10,
+                    "vs_reference": {
+                        "reference_file": "ref.json",
+                        "step0_mean_kl": 0.25,
+                        "matched_prompts": 10,
+                        "step0_prompts": 10,
+                        "kl_steps": 320,
+                        "token_key_mode": "id",
+                    },
+                },
                 "t1b_needle": {"8k": {"passed": 3, "total": 3}},
-                "t1c_long_prose": {"exact_dup8": 0, "near_dup8": 0},
+                "t1c_long_prose": {"exact_dup8": 0, "near_dup8": 0, "tokens_predicted": 512, "total_8grams": 300},
             },
-            "tier3_resources": {"telemetry_available": True, "samples": 12, "delta_shared_gpu_mem_mib": 120.0},
+            "tier3_resources": {
+                "telemetry_available": True,
+                "shared_telemetry_available": True,
+                "samples": 12,
+                "shared_samples": 12,
+                "delta_shared_gpu_mem_mib": 120.0,
+            },
         }
         self.assertEqual(evaluate_gates(clean)["overall"], "PASS")
+        self.assertEqual(determine_exit_code({"gate_evaluation": evaluate_gates(clean)}), 0)
+
+        # Follow-up 04 BEN-01/02: partial 1-prompt matched ref vs 10 candidate prompts must NOT PASS
+        partial_ref = json.loads(json.dumps(clean))
+        partial_ref["tier1_parity"]["t1a_prompts"]["vs_reference"]["matched_prompts"] = 1
+        partial_ref["tier1_parity"]["t1a_prompts"]["vs_reference"]["step0_prompts"] = 1
+        res_partial = evaluate_gates(partial_ref)
+        self.assertEqual(res_partial["gates"]["parity_step0_kl"], "INCOMPLETE")
+        self.assertEqual(res_partial["overall"], "INCOMPLETE")
+        self.assertEqual(determine_exit_code({"gate_evaluation": res_partial}), 2)
+        self.assertEqual(determine_exit_code({"gate_evaluation": res_partial}, collect_only=True), 0)
+
+        # Follow-up 04 BEN-01/02: zero-token prose must NOT PASS
+        zero_prose = json.loads(json.dumps(clean))
+        zero_prose["tier1_parity"]["t1c_long_prose"] = {
+            "exact_dup8": 0,
+            "near_dup8": 0,
+            "tokens_predicted": 0,
+            "total_8grams": 0,
+        }
+        res_zp = evaluate_gates(zero_prose)
+        self.assertEqual(res_zp["gates"]["prose_antiloop"], "INCOMPLETE")
+        self.assertEqual(res_zp["overall"], "INCOMPLETE")
+
+        # Follow-up 04 BEN-01: selected IDs with text-fallback top_logprobs support cannot claim pure id mode
+        def _trace_with_support(support_has_id: bool) -> list[dict]:
+            return [
+                {
+                    "id": "p0",
+                    "steps": [
+                        {
+                            "token": "hi",
+                            "id": 42,
+                            "top_logprobs": [{"token": "hi", **({"id": 42} if support_has_id else {}), "logprob": -0.1}],
+                        }
+                    ],
+                }
+            ]
+
+        mixed_kl = compute_topk_kl(_trace_with_support(True), _trace_with_support(False))
+        self.assertEqual(mixed_kl["prob_support_key_mode"], "token_fallback")
+        self.assertNotEqual(mixed_kl["token_key_mode"], "id")
+        self.assertFalse(mixed_kl["unambiguous_token_ids"])
 
         no_tel = json.loads(json.dumps(clean))
         no_tel["tier3_resources"] = {"telemetry_available": False, "samples": 0, "delta_shared_gpu_mem_mib": None}
@@ -142,7 +201,9 @@ class TestPromptsAndMetrics(unittest.TestCase):
 
         looped = json.loads(json.dumps(clean))
         looped["tier1_parity"]["t1c_long_prose"]["near_dup8"] = 5
-        self.assertEqual(evaluate_gates(looped)["overall"], "FAIL")
+        res_loop = evaluate_gates(looped)
+        self.assertEqual(res_loop["overall"], "FAIL")
+        self.assertEqual(determine_exit_code({"gate_evaluation": res_loop}), 2)
 
     def test_imp07_timeout_reaps_child_and_missing_monitor_is_incomplete(self) -> None:
         mon = ResourceMonitor()
@@ -156,6 +217,46 @@ class TestPromptsAndMetrics(unittest.TestCase):
         summary = mon.summary()
         self.assertFalse(summary["telemetry_available"])
         self.assertIsNone(summary["delta_shared_gpu_mem_mib"])
+
+    def test_imp07_dedicated_only_is_incomplete_and_adapter_luid_selected(self) -> None:
+        # Dedicated-only counter samples must NOT fabricate 0.0 shared delta or PASS spill gate.
+        mon = ResourceMonitor(total_vram_mib=24560.0)
+        mon.target_luid = "luid_0x0_0x2_phys_0"
+        mon.baseline_dedicated_vram_mib = 4200.0
+        mon.peak_dedicated_vram_mib = 18000.0
+        mon.dedicated_samples = 3
+        mon.samples = 3
+        mon.baseline_shared_gpu_mem_mib = None
+        mon.peak_shared_gpu_mem_mib = None
+        mon.shared_samples = 0
+
+        summary = mon.summary()
+        self.assertFalse(summary["telemetry_available"])
+        self.assertTrue(summary["dedicated_telemetry_available"])
+        self.assertFalse(summary["shared_telemetry_available"])
+        self.assertIsNone(summary["delta_shared_gpu_mem_mib"])
+
+        gate_check = evaluate_gates(
+            {
+                "tier1_parity": {
+                    "t1a_prompts": {"prompt_count": 10, "vs_reference": {"reference_file": "r.json", "step0_mean_kl": 0.1, "matched_prompts": 10, "step0_prompts": 10, "kl_steps": 10, "token_key_mode": "id"}},
+                    "t1b_needle": {"8k": {"passed": 3, "total": 3}},
+                    "t1c_long_prose": {"exact_dup8": 0, "near_dup8": 0, "tokens_predicted": 512, "total_8grams": 300},
+                },
+                "tier3_resources": summary,
+            }
+        )
+        self.assertEqual(gate_check["gates"]["vram_no_spill"], "INCOMPLETE")
+        self.assertEqual(gate_check["overall"], "INCOMPLETE")
+
+        # Second adapter selection by explicit adapter_luid instead of max-dedicated-VRAM default.
+        snap = {
+            "luid_0x00000000_0x0000aaaa_phys_0": {"dedicated_mib": 6000.0, "shared_mib": 100.0},
+            "luid_0x00000000_0x0000bbbb_phys_0": {"dedicated_mib": 500.0, "shared_mib": 20.0},
+        }
+        self.assertEqual(_select_adapter_luid(snap, None), "luid_0x00000000_0x0000aaaa_phys_0")
+        self.assertEqual(_select_adapter_luid(snap, "0x0000bbbb"), "luid_0x00000000_0x0000bbbb_phys_0")
+        self.assertIsNone(_select_adapter_luid(snap, "nonexistent_luid"))
 
     def test_validate_result_schema(self) -> None:
         valid = {

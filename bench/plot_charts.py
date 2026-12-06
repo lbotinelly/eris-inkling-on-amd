@@ -533,7 +533,7 @@ def plot_kv_fidelity_vs_vram() -> Path:
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
-    fig.suptitle("KV Quantization Quality on Inkling-2-Mini: Rademacher WHT Cuts Logit Drift by >68% at Half the K Footprint", fontsize=14, fontweight="bold", y=0.95)
+    fig.suptitle("WHT-128: Matched Live-KV Fidelity and Offline Cartridge Codec Results", fontsize=14, fontweight="bold", y=0.95)
     fig.text(
         0.5,
         0.02,
