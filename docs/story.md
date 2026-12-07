@@ -144,7 +144,7 @@ Kaelen Vance, lantern-warden of Oakhaven, has a favorite quiet tavern, the Coppe
 
 A KV cache stores computations from earlier tokens for attention to reuse. Save a compatible snapshot and you can resume from it. Ordinary models can reuse saved prefixes too. For separately prepared memories, I wanted to try Inkling's global attention layout.
 
-Every arm in the [character demonstration](../results/demo_vanilla_vs_kitted_character_v2_win.json) received the same 15,962-token prompt and a 192-token response budget:
+In the [character demonstration](../results/demo_vanilla_vs_kitted_character_v2_win.json), vanilla ROCm and the kitted companion (the tuned server configuration used for the experiment) received the same 15,962-token prompt and a 192-token response budget:
 
 | Route | Time to first content | Completed response |
 |---|---:|---:|
